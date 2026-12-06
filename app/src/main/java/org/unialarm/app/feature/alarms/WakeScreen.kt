@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -27,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.unialarm.app.R
+import org.unialarm.app.core.designsystem.ContentCard
+import org.unialarm.app.domain.alarm.WakeCondition
 import org.unialarm.app.domain.alarm.WakeOverride
 import org.unialarm.app.domain.alarm.WakeProblem
 import org.unialarm.app.domain.alarm.WakeResult
@@ -43,30 +46,52 @@ internal val alarmDisplayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern
 @Composable
 internal fun WakeScreen(
     model: WakeViewModel,
+    lessonDraft: LessonConditionDraft? = null,
+    closeDraft: () -> Unit = {},
     controls: @Composable (LocalDate, WakeResult.Ready?) -> Unit = { _, _ -> },
 ) {
     val day by model.day.collectAsStateWithLifecycle()
     val rule by model.rule.collectAsStateWithLifecycle()
     val exception by model.exception.collectAsStateWithLifecycle()
     val datedPreview by model.preview.collectAsStateWithLifecycle()
+    val conditions by model.conditions.collectAsStateWithLifecycle()
     val preview = datedPreview.second.takeIf { datedPreview.first == day }
     var editing by rememberSaveable { mutableStateOf(false) }
     var managingDay by rememberSaveable { mutableStateOf(false) }
+    var addingCondition by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exceptionId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(model) { model.open() }
 
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text(stringResource(R.string.nav_alarms), style = MaterialTheme.typography.headlineMedium) }
+        item { Text(stringResource(R.string.nav_alarms), style = MaterialTheme.typography.displaySmall) }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { model.day.value = day.minusDays(1) }) { Text(stringResource(R.string.schedule_previous)) }
-                TextButton(onClick = { managingDay = true }) { Text(day.toString()) }
-                TextButton(onClick = { model.day.value = day.plusDays(1) }) { Text(stringResource(R.string.schedule_next)) }
+            ContentCard(emphasized = true) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { model.day.value = day.minusDays(1) }) { Text(stringResource(R.string.schedule_previous)) }
+                    TextButton(onClick = { managingDay = true }) { Text(day.toString()) }
+                    TextButton(onClick = { model.day.value = day.plusDays(1) }) { Text(stringResource(R.string.schedule_next)) }
+                }
+                WakePreview(preview)
             }
-            WakePreview(preview)
         }
         item {
-            Button(onClick = { editing = true }) { Text(stringResource(R.string.wake_edit_rule)) }
-            TextButton(onClick = { managingDay = true }) { Text(stringResource(R.string.wake_override)) }
+            ContentCard {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Button(onClick = { editing = true }) { Text(stringResource(R.string.wake_edit_rule)) }
+                    TextButton(onClick = { managingDay = true }) { Text(stringResource(R.string.wake_override)) }
+                }
+                Button(onClick = { addingCondition = true }) { Text(stringResource(R.string.condition_add)) }
+                if (conditions.isNotEmpty()) Text(stringResource(R.string.conditions_priority))
+            }
+        }
+        itemsIndexed(conditions, key = { _, condition -> condition.id }) { index, condition ->
+            ConditionCard(condition, index > 0, index < conditions.lastIndex,
+                edit = { editingId = condition.id },
+                makeException = { exceptionId = condition.id },
+                shift = { step -> model.editConditions { existing -> existing.moveCondition(condition.id, step) } },
+                toggle = { model.editConditions { existing -> existing.map { if (it.id == condition.id) it.copy(enabled = !it.enabled) else it } } },
+            )
         }
         item { controls(day, preview as? WakeResult.Ready) }
     }
@@ -82,6 +107,33 @@ internal fun WakeScreen(
             managingDay = false
         }
     }
+    val existing = conditions.firstOrNull { it.id == editingId }
+    val exceptionPreset = conditions.firstOrNull { it.id == exceptionId }?.exceptionFor(day)
+    if (lessonDraft != null || addingCondition || existing != null || exceptionPreset != null) {
+        val close = {
+            addingCondition = false
+            editingId = null
+            exceptionId = null
+            if (lessonDraft != null) closeDraft()
+        }
+        ConditionEditor(existing ?: exceptionPreset, lessonDraft, day, model.today(), close, save = { replacement ->
+            model.editConditions { current ->
+                if (existing == null) listOf(replacement) + current
+                else current.map { if (it.id == replacement.id) replacement else it }
+            }
+            close()
+        }, remove = {
+            model.editConditions { current -> current.filterNot { it.id == existing?.id } }
+            close()
+        }, asException = exceptionPreset != null)
+    }
+}
+
+private fun List<WakeCondition>.moveCondition(id: String, step: Int): List<WakeCondition> {
+    val index = indexOfFirst { it.id == id }
+    val destination = index + step
+    if (index < 0 || destination !in indices) return this
+    return toMutableList().apply { add(destination, removeAt(index)) }
 }
 
 @Composable

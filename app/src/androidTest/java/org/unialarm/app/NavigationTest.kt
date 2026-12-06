@@ -22,16 +22,16 @@ class NavigationTest {
     @Test
     fun freshLaunchOpensHome() {
         tab(R.string.nav_home).assertIsSelected()
-        compose.onNodeWithText(text(R.string.home_status)).assertIsDisplayed()
+        heading(R.string.nav_home).assertIsDisplayed()
     }
 
     @Test
     fun allTabsOpenAndBackReturnsHome() {
         tab(R.string.nav_schedule).performClick().assertIsSelected()
-        compose.onNodeWithText(text(R.string.schedule_status)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.schedule_find_group)).assertIsDisplayed()
 
         tab(R.string.nav_alarms).performClick().assertIsSelected()
-        compose.onNodeWithText(text(R.string.alarms_status)).assertIsDisplayed()
+        heading(R.string.nav_alarms).assertIsDisplayed()
 
         tab(R.string.nav_settings).performClick().assertIsSelected()
         compose.onNodeWithText(text(R.string.settings_status)).assertIsDisplayed()
@@ -49,10 +49,11 @@ class NavigationTest {
         compose.activityRule.scenario.recreate()
 
         tab(R.string.nav_schedule).assertIsSelected()
-        compose.onNodeWithText(text(R.string.schedule_status)).assertIsDisplayed()
+        heading(R.string.nav_schedule).assertIsDisplayed()
     }
 
     private fun tab(@StringRes label: Int) = compose.onNode(hasText(text(label)) and isSelectable())
+    private fun heading(@StringRes label: Int) = compose.onNode(hasText(text(label)) and !isSelectable())
 
     private fun text(@StringRes id: Int): String =
         InstrumentationRegistry.getInstrumentation().targetContext.getString(id)

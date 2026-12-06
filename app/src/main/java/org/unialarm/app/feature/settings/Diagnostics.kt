@@ -93,5 +93,9 @@ private fun syncLabel(outcome: SyncOutcome?): Int = when (outcome) {
     SyncOutcome.EXACT_ACCESS -> R.string.native_exact_required
     SyncOutcome.SCHEDULER_ERROR -> R.string.native_schedule_failure
     SyncOutcome.RETRYABLE -> R.string.schedule_network_error
+    SyncOutcome.WAITING_CHECKS -> R.string.clock_waiting_checks
+    SyncOutcome.CHECKS_FAILED -> R.string.sync_checks_failed
+    SyncOutcome.FALLBACK_ARMED -> R.string.sync_fallback_armed
+    SyncOutcome.FALLBACK_PRESERVED -> R.string.sync_fallback_preserved
     SyncOutcome.CHANGED, null -> R.string.diagnostics_unknown
 }

@@ -35,6 +35,7 @@ internal sealed interface WakeResult {
         val instant: Instant,
         val firstLessons: List<Lesson>,
         val provisional: Boolean,
+        val explicitTime: Boolean = false,
     ) : WakeResult
 
     data class Unavailable(val problem: WakeProblem) : WakeResult
@@ -49,13 +50,14 @@ internal class WakePlanner(private val clock: Clock) {
         rule: WakeRule,
         override: WakeOverride?,
         fallback: LocalTime?,
+        conditions: List<WakeCondition> = emptyList(),
     ): WakeResult {
-        val result = calculate(day, group, subgroup, week, rule, override)
+        val result = calculate(day, group, subgroup, week, rule, override, conditions = conditions)
         if (fallback == null || group == null || result !is WakeResult.Unavailable ||
             result.problem !in listOf(WakeProblem.NO_SCHEDULE, WakeProblem.UNVERIFIED_DAY)
         ) return result
         val fallbackResult = calculate(day, group, subgroup, week, rule, WakeOverride.At(day.atTime(fallback)))
-        return (fallbackResult as? WakeResult.Ready)?.copy(provisional = true) ?: result
+        return (fallbackResult as? WakeResult.Ready)?.copy(provisional = true, explicitTime = false) ?: result
     }
 
     fun calculate(
@@ -67,12 +69,18 @@ internal class WakePlanner(private val clock: Clock) {
         override: WakeOverride? = null,
         inputZone: ZoneId = universityZone,
         subgroupSemanticsConfirmed: Boolean = false,
+        conditions: List<WakeCondition> = emptyList(),
     ): WakeResult {
         if (override == WakeOverride.Disabled) return unavailable(WakeProblem.DISABLED)
         val applicableWeek = week?.takeIf { it.group.key == group && it.monday == day.weekStart() }
-        val eligible = applicableWeek?.lessonsOn(day).orEmpty().filter {
+        val scheduled = applicableWeek?.lessonsOn(day).orEmpty().filter {
             it.group == group && !it.cancelled && !it.graphEntry && !it.cycleEntry &&
                 (!subgroupSemanticsConfirmed || subgroup == null || it.subgroup in listOf(null, 0, subgroup))
+        }
+        val scheduledFirst = scheduled.minOfOrNull(Lesson::start)
+        val eligible = scheduled.filter { lesson ->
+            conditions.firstOrNull { it.affectsAttendance && it.matches(day, lesson, lesson.start == scheduledFirst) }
+                ?.action != WakeAction.SKIP_LESSON
         }
         val firstTime = eligible.minOfOrNull(Lesson::start)
         val first = eligible.filter { it.start == firstTime }.distinct()
@@ -81,18 +89,28 @@ internal class WakePlanner(private val clock: Clock) {
             it.sourceCache || Duration.between(it.receivedAt, clock.instant()) >= Duration.ofHours(6)
         } == true ||
             first.any { it.subgroup == null || (it.subgroup > 0 && (!subgroupSemanticsConfirmed || subgroup == null)) }
+        val condition = if (override == null) conditions.firstOrNull { entry ->
+            !entry.affectsAttendance && if (first.isEmpty()) entry.matches(day, null, false)
+            else first.any { entry.matches(day, it, true) }
+        } else null
+        if (condition?.action == WakeAction.DISABLE) return unavailable(WakeProblem.DISABLED)
         val candidate = if (override is WakeOverride.At) {
             resolve(override.time, inputZone, override.offset)
+        } else if (condition?.action == WakeAction.AT_TIME && condition.time != null) {
+            resolve(day.atTime(condition.time), inputZone, null)
         } else {
             if (applicableWeek == null) return unavailable(WakeProblem.NO_SCHEDULE)
             if (firstInstant == null) {
                 val confirmed = !applicableWeek.sourceCache &&
-                    (day in applicableWeek.verifiedEmptyDays ||
+                    (scheduled.isNotEmpty() || day in applicableWeek.verifiedEmptyDays ||
                         (subgroupSemanticsConfirmed && applicableWeek.lessonsOn(day).isNotEmpty() &&
                             applicableWeek.lessonsOn(day).none { it.graphEntry || it.cycleEntry }))
                 return unavailable(if (confirmed) WakeProblem.NO_LESSONS else WakeProblem.UNVERIFIED_DAY)
             }
-            automatic(rule, day, first, firstInstant, inputZone)
+            val configuredRule = if (condition?.action == WakeAction.MINUTES_BEFORE && condition.minutes != null) {
+                WakeRule.Relative(condition.minutes)
+            } else rule
+            automatic(configuredRule, day, first, firstInstant, inputZone)
         }
         val instant = when (candidate) {
             is Candidate.Invalid -> return unavailable(candidate.problem)
@@ -100,7 +118,7 @@ internal class WakePlanner(private val clock: Clock) {
         }
         if (instant <= clock.instant()) return unavailable(WakeProblem.IN_PAST)
         if (firstInstant != null && instant >= firstInstant) return unavailable(WakeProblem.AT_OR_AFTER_LESSON)
-        return WakeResult.Ready(instant, first, provisional)
+        return WakeResult.Ready(instant, first, provisional, override is WakeOverride.At || condition?.action == WakeAction.AT_TIME)
     }
 
     private fun automatic(

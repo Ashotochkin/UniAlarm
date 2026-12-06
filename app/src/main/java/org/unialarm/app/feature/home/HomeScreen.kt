@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.unialarm.app.R
 import org.unialarm.app.core.designsystem.SectionScreen
+import org.unialarm.app.core.designsystem.ContentCard
 import org.unialarm.app.feature.schedule.ScheduleViewModel
 import org.unialarm.app.UniAlarmApplication
 import org.unialarm.app.domain.alarm.AlarmPhase
@@ -41,9 +42,9 @@ internal fun HomeScreen(
     val today = model.today()
     val matching = weeks.filter { it.group.key == primary?.key }
     val next = matching.flatMap { it.lessonsOn(today) }.filter { !it.graphEntry && !it.cycleEntry }
-        .firstOrNull { it.end.atZone(universityZone).toInstant() > model.now() }
+        .filter { !it.cancelled && it.end.atZone(universityZone).toInstant() > model.now() }.minByOrNull { it.start }
     val tomorrow = matching.flatMap { it.lessonsOn(today.plusDays(1)) }
-        .firstOrNull { !it.graphEntry && !it.cycleEntry }
+        .filter { !it.cancelled && !it.graphEntry && !it.cycleEntry }.minByOrNull { it.start }
     val wake = alarms.firstOrNull { it.phase == AlarmPhase.ARMED && it.at > model.now() }
     val received = matching.maxOfOrNull { it.receivedAt }
     SectionScreen(
@@ -57,24 +58,37 @@ internal fun HomeScreen(
                 openSchedule()
             }) { Text(stringResource(R.string.schedule_find_group)) }
         } else {
-            Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
-            Text(next?.let { "${it.start.toLocalTime()} · ${it.subject}" } ?: stringResource(R.string.home_no_upcoming))
-            Text(stringResource(R.string.home_tomorrow), style = MaterialTheme.typography.titleMedium)
-            Text(tomorrow?.let { "${it.start.toLocalTime()} · ${it.subject}" } ?: stringResource(R.string.schedule_no_confirmed_day))
-            if (received != null) Text(stringResource(R.string.schedule_cached, received.atZone(universityZone).format(alarmDisplayFormat)))
+            ContentCard {
+                Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
+                if (next != null) {
+                    Text(next.start.toLocalTime().toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(next.subject)
+                } else Text(stringResource(R.string.home_no_upcoming))
+            }
+            ContentCard {
+                Text(stringResource(R.string.home_tomorrow), style = MaterialTheme.typography.titleMedium)
+                if (tomorrow != null) {
+                    Text(tomorrow.start.toLocalTime().toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(tomorrow.subject)
+                } else Text(stringResource(R.string.schedule_no_confirmed_day))
+                if (received != null) Text(stringResource(R.string.schedule_cached, received.atZone(universityZone).format(alarmDisplayFormat)),
+                    style = MaterialTheme.typography.labelMedium)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { model.showPrimary(); openSchedule() }) { Text(stringResource(R.string.nav_schedule)) }
                 TextButton(onClick = { model.refreshHome(force = true) }) { Text(stringResource(R.string.schedule_refresh)) }
             }
         }
-        Text(stringResource(R.string.settings_backend), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(if (options.primaryBackend == AlarmBackend.NATIVE) R.string.native_alarm_title else R.string.clock_title))
-        if (wake != null) Text(stringResource(R.string.native_planned_at, wake.at.atZone(universityZone).format(alarmDisplayFormat)))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = openAlarms) {
-                Text(stringResource(if (rule == null && group != null) R.string.wake_edit_rule else R.string.nav_alarms))
+        ContentCard {
+            Text(stringResource(if (options.primaryBackend == AlarmBackend.NATIVE) R.string.native_alarm_title else R.string.clock_title),
+                style = MaterialTheme.typography.titleMedium)
+            if (wake != null) Text(stringResource(R.string.native_planned_at, wake.at.atZone(universityZone).format(alarmDisplayFormat)))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = openAlarms) {
+                    Text(stringResource(if (rule == null && group != null) R.string.wake_edit_rule else R.string.nav_alarms))
+                }
+                TextButton(onClick = openSettings) { Text(stringResource(R.string.nav_settings)) }
             }
-            TextButton(onClick = openSettings) { Text(stringResource(R.string.nav_settings)) }
         }
     }
 }

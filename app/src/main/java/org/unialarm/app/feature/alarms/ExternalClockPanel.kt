@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +29,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-internal fun ExternalClockPanel(services: UniAlarmApplication, day: LocalDate, target: Instant?) {
+internal fun ExternalClockPanel(
+    services: UniAlarmApplication,
+    day: LocalDate,
+    target: Instant?,
+    waitingForChecks: Boolean = false,
+    canTransfer: suspend (Instant) -> Boolean = { true },
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val receiptFlow = remember(services, day) { services.externalAlarmPreferences.receipt(day) }
@@ -48,9 +53,9 @@ internal fun ExternalClockPanel(services: UniAlarmApplication, day: LocalDate, t
         onPauseOrDispose { }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider()
         Text(stringResource(R.string.clock_title), style = MaterialTheme.typography.titleLarge)
         if (!capabilities.canSet && !capabilities.canShow) Text(stringResource(R.string.clock_no_handler))
+        if (waitingForChecks) Text(stringResource(R.string.clock_waiting_checks))
         if (previous != null) {
             Text(stringResource(
                 if (previous.state == ExternalAlarmState.CONFIRMED) R.string.clock_user_confirmed else R.string.clock_sent,
@@ -90,7 +95,7 @@ internal fun ExternalClockPanel(services: UniAlarmApplication, day: LocalDate, t
                     scope.launch {
                         try {
                             val slot = nextRepresentableClockTime(target, services.clock.instant(), ZoneId.systemDefault())
-                            if (slot == null) {
+                            if (slot == null || !canTransfer(target)) {
                                 launchError = true
                                 return@launch
                             }

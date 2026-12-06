@@ -18,6 +18,7 @@ import org.unialarm.app.data.settings.GroupPreferences
 import org.unialarm.app.data.settings.WakePreferences
 import org.unialarm.app.data.settings.AutomationPreferences
 import org.unialarm.app.domain.alarm.WakeOverride
+import org.unialarm.app.domain.alarm.WakeCondition
 import org.unialarm.app.domain.alarm.WakePlanner
 import org.unialarm.app.domain.alarm.WakeRule
 import org.unialarm.app.domain.schedule.universityZone
@@ -38,20 +39,22 @@ internal class WakeViewModel(
     private val planner = WakePlanner(clock)
     val day = MutableStateFlow(LocalDate.now(clock.withZone(universityZone)).plusDays(1))
     val rule = preferences.rule.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val conditions = preferences.conditions.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val selection = combine(day, groups.primary, ::Pair)
     val exception = day.flatMapLatest { chosen -> preferences.override(chosen).map { chosen to it } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, day.value to null)
     private val schedule = selection.flatMapLatest { (chosen, group) ->
         group?.key?.let { repository.observeWeek(it, chosen) } ?: flowOf(null)
     }
-    val preview = combine(selection, schedule, rule, exception, automation.options) { (chosen, group), week, policy, manual, options ->
-        chosen to if (policy == null && (manual.first != chosen || manual.second == null)) null else {
+    val preview = combine(selection, schedule, combine(rule, conditions, ::Pair), exception, automation.options) { (chosen, group), week, (policy, extra), manual, options ->
+        chosen to if (policy == null && extra.isEmpty() && (manual.first != chosen || manual.second == null)) null else {
             planner.calculateWithFallback(
                 chosen, group?.key, group?.subgroup,
                 week?.takeIf { it.group.key == group?.key && it.monday == chosen.weekStart() },
                 policy ?: WakeRule.Relative(0),
                 override = manual.second.takeIf { manual.first == chosen },
                 fallback = options.fallbackTime,
+                conditions = extra,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), day.value to null)
@@ -73,6 +76,15 @@ internal class WakeViewModel(
                     }
                 }
             }
+        }
+    }
+
+    fun today(): LocalDate = LocalDate.now(clock.withZone(universityZone))
+
+    fun editConditions(transform: (List<WakeCondition>) -> List<WakeCondition>) {
+        viewModelScope.launch {
+            preferences.editConditions(transform)
+            requestSync()
         }
     }
 

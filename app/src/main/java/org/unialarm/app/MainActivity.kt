@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val appearance by services.appearance.appearance.collectAsStateWithLifecycle(Appearance())
-            UniAlarmTheme(appearance) {
+            UniAlarmTheme(appearance, window) {
                 val schedule = viewModel<ScheduleViewModel> {
                     ScheduleViewModel(services.schedule, services.groups, services.clock) { SyncWork.request(services) }
                 }

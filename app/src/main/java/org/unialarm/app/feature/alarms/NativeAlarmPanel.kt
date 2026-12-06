@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -83,7 +82,6 @@ internal fun NativeAlarmPanel(services: UniAlarmApplication, day: LocalDate, pre
         onPauseOrDispose { }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider()
         Text(stringResource(R.string.native_alarm_title), style = MaterialTheme.typography.titleLarge)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !permissions.exact) {
             Text(stringResource(R.string.native_exact_required))

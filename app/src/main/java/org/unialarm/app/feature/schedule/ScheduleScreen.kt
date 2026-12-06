@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -32,13 +35,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.unialarm.app.R
+import org.unialarm.app.core.designsystem.ContentCard
 import org.unialarm.app.domain.schedule.GroupKey
 import org.unialarm.app.domain.schedule.Lesson
 import org.unialarm.app.domain.schedule.ScheduleWeek
@@ -50,13 +57,13 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val dateFormat = DateTimeFormatter.ofPattern("EEE, dd.MM.yyyy", Locale.forLanguageTag("ru-RU"))
+private val dateFormat = DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.forLanguageTag("ru-RU"))
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 private val updatedFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale.ROOT)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ScheduleScreen(model: ScheduleViewModel) {
+internal fun ScheduleScreen(model: ScheduleViewModel, editLesson: (Lesson) -> Unit = {}) {
     val group by model.group.collectAsStateWithLifecycle()
     val details by model.groupDetails.collectAsStateWithLifecycle()
     val primary by model.primary.collectAsStateWithLifecycle()
@@ -90,7 +97,7 @@ internal fun ScheduleScreen(model: ScheduleViewModel) {
         item {
             Text(
                 stringResource(R.string.nav_schedule),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.displaySmall,
                 modifier = Modifier.semantics { heading() },
             )
         }
@@ -107,17 +114,19 @@ internal fun ScheduleScreen(model: ScheduleViewModel) {
         }
         item {
             val name = visibleDetails?.name ?: week?.group?.name ?: selected.id.toString()
-            Text("$name · ${selected.year}", style = MaterialTheme.typography.titleLarge)
-            if (selected == primary?.key) {
-                Text(stringResource(R.string.schedule_current_primary))
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { confirming = true }) {
-                        Text(stringResource(R.string.schedule_set_primary))
-                    }
-                    if (primary != null) {
-                        TextButton(onClick = model::showPrimary) {
-                            Text(stringResource(R.string.schedule_open_primary))
+            ContentCard(emphasized = true) {
+                Text("$name · ${selected.year}", style = MaterialTheme.typography.titleLarge)
+                if (selected == primary?.key) {
+                    Text(stringResource(R.string.schedule_current_primary))
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { confirming = true }) {
+                            Text(stringResource(R.string.schedule_set_primary))
+                        }
+                        if (primary != null) {
+                            TextButton(onClick = model::showPrimary) {
+                                Text(stringResource(R.string.schedule_open_primary))
+                            }
                         }
                     }
                 }
@@ -158,18 +167,19 @@ internal fun ScheduleScreen(model: ScheduleViewModel) {
                     SubgroupPicker(week, subgroup) { model.setSubgroup(selected, it) }
                 }
             }
-            val days = if (weekMode) (0L..6L).map(week.monday::plusDays) else listOf(date)
-            days.forEach { day ->
-                if (weekMode) item { Text(day.format(dateFormat), style = MaterialTheme.typography.titleMedium) }
-                val lessons = week.lessonsOn(day)
-                if (lessons.isEmpty()) {
-                    item {
-                        Text(stringResource(
-                            if (day in week.verifiedEmptyDays) R.string.schedule_empty_day else R.string.schedule_no_confirmed_day,
-                        ))
+            val edit: ((Lesson) -> Unit)? = editLesson.takeIf { selected == primary?.key }
+            if (weekMode) {
+                items((0L..6L).map(week.monday::plusDays), key = { "${selected.storageKey}/$it" }) { day ->
+                    DayBlock(week, day, edit)
+                }
+            } else {
+                val lessons = week.lessonsOn(date).sortedBy { it.start }
+                if (lessons.isEmpty()) item {
+                    ContentCard {
+                        Text(stringResource(if (date in week.verifiedEmptyDays) R.string.schedule_empty_day else R.string.schedule_no_confirmed_day))
                     }
                 }
-                items(lessons) { LessonItem(it) }
+                items(lessons) { lesson -> ContentCard { LessonItem(lesson, edit) } }
             }
         }
     }
@@ -227,17 +237,55 @@ private fun SubgroupPicker(week: ScheduleWeek, current: Int?, select: (Int?) -> 
 }
 
 @Composable
-private fun LessonItem(lesson: Lesson) {
+internal fun DayBlock(week: ScheduleWeek, day: LocalDate, edit: ((Lesson) -> Unit)? = null) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val lessons = week.lessonsOn(day).sortedBy { it.start }
+    val actual = lessons.filterNot { it.cancelled || it.graphEntry || it.cycleEntry }
+    val start = actual.firstOrNull()?.start
+    val end = actual.maxOfOrNull { it.end }
+    val numbers = actual.mapNotNull { it.number }.distinct().sorted()
+    val state = stringResource(if (expanded) R.string.schedule_expanded else R.string.schedule_collapsed)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Card(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = state },
+            colors = CardDefaults.cardColors(containerColor = if (expanded) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(day.format(dateFormat).replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleMedium)
+                    if (start != null && end != null) {
+                        Text("${start.format(timeFormat)}–${end.format(timeFormat)}", style = MaterialTheme.typography.titleLarge)
+                        if (numbers.isNotEmpty()) Text(stringResource(R.string.schedule_slots, numbers.joinToString(", ")))
+                    } else {
+                        Text(stringResource(if (day in week.verifiedEmptyDays) R.string.schedule_empty_day else R.string.schedule_no_confirmed_day))
+                    }
+                }
+                Text(if (expanded) "⌃" else "⌄", style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { hideFromAccessibility() })
+            }
+        }
+        if (expanded) lessons.forEach { lesson -> ContentCard { LessonItem(lesson, edit) } }
+    }
+}
+
+@Composable
+private fun LessonItem(lesson: Lesson, edit: ((Lesson) -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val time = "${lesson.start.format(timeFormat)}–${lesson.end.format(timeFormat)}"
-        Text(if (lesson.number == null) time else stringResource(R.string.schedule_lesson_slot, lesson.number, time))
+        Text(if (lesson.number == null) time else stringResource(R.string.schedule_lesson_slot, lesson.number, time),
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         Text(lesson.subject, style = MaterialTheme.typography.titleMedium)
         lesson.room?.let { Text(stringResource(R.string.schedule_room, it)) }
         lesson.teacher?.let { Text(it) }
         lesson.subgroup?.takeIf { it > 0 }?.let { Text(stringResource(R.string.schedule_subgroup, it)) }
         if (lesson.replacement) Text(stringResource(R.string.schedule_replacement))
         if (lesson.graphEntry || lesson.cycleEntry) Text(stringResource(R.string.schedule_special_entry))
-        HorizontalDivider()
+        if (edit != null && !lesson.graphEntry && !lesson.cycleEntry && !lesson.cancelled) {
+            TextButton(onClick = { edit(lesson) }) { Text(stringResource(R.string.condition_from_lesson)) }
+        }
     }
 }
 

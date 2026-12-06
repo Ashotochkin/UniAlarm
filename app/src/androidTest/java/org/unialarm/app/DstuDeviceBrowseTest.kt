@@ -2,11 +2,13 @@ package org.unialarm.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -37,8 +39,9 @@ class DstuDeviceBrowseTest {
             compose.onAllNodes(hasText("73349", substring = true) and hasText("ВПР11")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(hasText("73349", substring = true) and hasText("ВПР11")).performClick()
-        compose.onNodeWithText(text(R.string.schedule_week)).performClick()
         compose.onNodeWithText("ВПР11 · 2026-2027").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text(R.string.schedule_week)))
+        compose.onNodeWithText(text(R.string.schedule_week)).performClick()
         compose.waitUntil(25_000) {
             compose.onAllNodesWithText(text(R.string.schedule_cached).substringBefore('%').trim(), substring = true)
                 .fetchSemanticsNodes().isNotEmpty()

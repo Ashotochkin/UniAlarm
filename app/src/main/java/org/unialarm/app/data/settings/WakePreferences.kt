@@ -6,15 +6,21 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.unialarm.app.domain.alarm.WakeAction
+import org.unialarm.app.domain.alarm.WakeCondition
 import org.unialarm.app.domain.alarm.WakeOverride
 import org.unialarm.app.domain.alarm.WakeRule
 import java.io.IOException
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneOffset
 
 private val ruleKey = stringPreferencesKey("wake_rule_v1")
+private val conditionsKey = stringPreferencesKey("wake_conditions_v1")
 
 internal class WakePreferences(context: Context) {
     private val store = context.userPreferences
@@ -23,6 +29,14 @@ internal class WakePreferences(context: Context) {
     }
 
     val rule = data.map { prefs -> decodeRule(prefs[ruleKey]) }
+    val conditions = data.map { prefs -> decodeConditions(prefs[conditionsKey]) }
+
+    suspend fun editConditions(transform: (List<WakeCondition>) -> List<WakeCondition>) {
+        store.edit { prefs ->
+            val updated = transform(decodeConditions(prefs[conditionsKey]))
+            prefs[conditionsKey] = Json.encodeToString(updated.map(::StoredCondition))
+        }
+    }
 
     fun override(day: LocalDate) = data.map { prefs ->
         when (val encoded = prefs[overrideKey(day)]) {
@@ -77,6 +91,34 @@ internal class WakePreferences(context: Context) {
             }
         }.getOrNull()
     }
+}
+
+private fun decodeConditions(raw: String?): List<WakeCondition> = if (raw == null) emptyList() else
+    runCatching { Json.decodeFromString<List<StoredCondition>>(raw).map(StoredCondition::domain) }.getOrDefault(emptyList())
+
+@Serializable
+private data class StoredCondition(
+    val id: String,
+    val action: WakeAction,
+    val from: String?,
+    val through: String?,
+    val weekdays: Set<Int>,
+    val subject: String?,
+    val lessonNumber: Int?,
+    val onlyFirst: Boolean,
+    val minutes: Long?,
+    val time: String?,
+    val enabled: Boolean,
+) {
+    constructor(item: WakeCondition) : this(
+        item.id, item.action, item.from?.toString(), item.through?.toString(), item.weekdays.map(DayOfWeek::getValue).toSet(), item.subject,
+        item.lessonNumber, item.onlyFirst, item.minutes, item.time?.toString(), item.enabled,
+    )
+
+    fun domain() = WakeCondition(
+        id, action, from?.let(LocalDate::parse), through?.let(LocalDate::parse), weekdays.map(DayOfWeek::of).toSet(), subject,
+        lessonNumber, onlyFirst, minutes, time?.let(LocalTime::parse), enabled,
+    )
 }
 
 private fun Long?.orEmpty(): String = this?.toString().orEmpty()

@@ -46,7 +46,7 @@ class AlarmRingingActivity : ComponentActivity() {
         val reference = AlarmIntents.reference(intent)
         setContent {
             val appearance by services.appearance.appearance.collectAsStateWithLifecycle(Appearance())
-            UniAlarmTheme(appearance) {
+            UniAlarmTheme(appearance, window) {
                 val events by services.nativeAlarms.alarms.collectAsStateWithLifecycle(initialValue = emptyList())
                 val failed by services.alarmPlaybackFailed.collectAsStateWithLifecycle()
                 val ringing = events.filter { it.phase == AlarmPhase.RINGING }

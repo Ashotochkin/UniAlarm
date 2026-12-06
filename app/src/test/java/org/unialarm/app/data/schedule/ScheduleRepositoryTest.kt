@@ -20,11 +20,18 @@ import org.unialarm.app.core.database.RoomNativeAlarmStore
 import org.unialarm.app.domain.alarm.AlarmPhase
 import org.unialarm.app.domain.alarm.AlarmSound
 import org.unialarm.app.domain.alarm.NativeAlarm
+import org.unialarm.app.domain.alarm.StudyAlarmChange
+import org.unialarm.app.domain.alarm.AutomationOptions
+import org.unialarm.app.domain.alarm.WakePlanner
+import org.unialarm.app.domain.alarm.WakeResult
+import org.unialarm.app.domain.alarm.WakeRule
+import org.unialarm.app.domain.alarm.studyAlarmChange
 import org.unialarm.app.domain.schedule.GroupKey
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
@@ -56,6 +63,32 @@ class ScheduleRepositoryTest {
         api.offline = true
         assertTrue(runCatching { repo.refreshWeek(key, day, force = true) }.exceptionOrNull() is IOException)
         assertEquals(original, repo.observeWeek(key, day).first())
+    }
+
+    @Test
+    fun newestVerifiedResponseCanRemoveFirstLessonAndShiftANearbyAutomaticAlarm() = runBlocking {
+        val now = day.atTime(3, 0).toInstant(ZoneOffset.UTC)
+        val repo = repository()
+        api.lessonStarts = listOf("08:30:00", "10:15:00")
+        repo.refreshWeek(key, day, force = true)
+        val planner = WakePlanner(Clock.fixed(now, ZoneOffset.UTC))
+        fun wake(week: org.unialarm.app.domain.schedule.ScheduleWeek?) =
+            planner.calculate(day, key, null, week, WakeRule.Relative(100)) as WakeResult.Ready
+        val before = wake(repo.observeWeek(key, day).first())
+        val armed = NativeAlarm("study/$day", "first", before.instant, AlarmSound(), AlarmPhase.ARMED, automatic = true)
+
+        api.lessonStarts = listOf("10:15:00")
+        api.publication = "2026-12-07T01:00:00"
+        repo.refreshWeek(key, day, force = true)
+        val after = wake(repo.observeWeek(key, day).first())
+        assertEquals(LocalTime.of(10, 15), after.firstLessons.single().start.toLocalTime())
+        assertEquals(StudyAlarmChange.Set(after.instant), studyAlarmChange(armed, after, AutomationOptions(), now,
+            refreshed = true, replaceNearAlarm = true))
+
+        api.lessonStarts = listOf("08:30:00", "10:15:00")
+        api.publication = "2026-12-07T00:00:00"
+        assertTrue(runCatching { repo.refreshWeek(key, day, force = true) }.isFailure)
+        assertEquals(after, wake(repo.observeWeek(key, day).first()))
     }
 
     @Test
@@ -123,6 +156,8 @@ class ScheduleRepositoryTest {
 
     private class TestApi : DstuApi {
         var offline = false
+        var lessonStarts = listOf("08:30:00")
+        var publication = "2026-12-07T00:00:00"
         var catalog = listOf(GroupDto(73349, "ВПР11", "2026-2027"), GroupDto(73350, "ВИ11", "2026-2027"))
         override suspend fun years() = Envelope(1, YearsDto(listOf("2026-2027")))
         override suspend fun groups(year: String) = Envelope(1, catalog)
@@ -132,13 +167,16 @@ class ScheduleRepositoryTest {
             return Envelope(
                 1,
                 WeekDto(
-                    WeekInfoDto(GroupInfoDto(id, "ВПР11", year), "${monday}T00:00:00", "2026-12-07T00:00:00"),
-                    listOf(
-                        LessonDto(
-                            id = 1, groupId = id, day = "${monday}T00:00:00", start = "${monday}T08:30:00",
-                            end = "${monday}T10:05:00", subject = "Тестовое занятие",
-                        ),
+                    WeekInfoDto(
+                        GroupInfoDto(id, "ВПР11", year), date = "${monday}T00:00:00",
+                        lastDate = "${LocalDate.parse(monday).plusDays(7)}T00:00:00", dateUploadingRasp = publication,
                     ),
+                    lessonStarts.map { start ->
+                        LessonDto(
+                            id = if (start == "08:30:00") 1 else 2, groupId = id, day = "${monday}T00:00:00", start = "${monday}T$start",
+                            end = "${monday}T${LocalTime.parse(start).plusMinutes(90)}", subject = "Тестовое занятие", subgroup = 0,
+                        )
+                    },
                 ),
             )
         }
