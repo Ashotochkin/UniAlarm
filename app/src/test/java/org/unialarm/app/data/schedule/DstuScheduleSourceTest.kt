@@ -90,7 +90,7 @@ class DstuScheduleSourceTest {
             assertEquals(429, e.code())
         }
         enqueue("""{"state":-1,"data":null}""")
-        assertReason(ScheduleException.Reason.INVALID_RESPONSE)
+        assertReason(ScheduleException.Reason.API_REJECTED)
     }
 
     @Test

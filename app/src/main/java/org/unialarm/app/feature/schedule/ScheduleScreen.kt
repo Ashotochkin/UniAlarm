@@ -4,9 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,17 +43,19 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.unialarm.app.R
 import org.unialarm.app.core.designsystem.ContentCard
 import org.unialarm.app.core.designsystem.CalendarDateDialog
-import org.unialarm.app.domain.schedule.GroupKey
+import org.unialarm.app.domain.schedule.BrowseLesson
 import org.unialarm.app.domain.schedule.Lesson
 import org.unialarm.app.domain.schedule.ScheduleWeek
 import org.unialarm.app.domain.schedule.universityZone
 import org.unialarm.app.domain.schedule.weekStart
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -61,13 +67,17 @@ private val updatedFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Loca
 @Composable
 internal fun ScheduleScreen(model: ScheduleViewModel, editLesson: (Lesson) -> Unit = {}) {
     val group by model.group.collectAsStateWithLifecycle()
+    val target by model.viewedTarget.collectAsStateWithLifecycle()
     val details by model.groupDetails.collectAsStateWithLifecycle()
     val primary by model.primary.collectAsStateWithLifecycle()
     val date by model.date.collectAsStateWithLifecycle()
     val weekMode by model.weekMode.collectAsStateWithLifecycle()
-    val status by model.weekStatus.collectAsStateWithLifecycle()
+    val groupStatus by model.weekStatus.collectAsStateWithLifecycle()
+    val targetStatus by model.targetStatus.collectAsStateWithLifecycle()
     val cached by model.week.collectAsStateWithLifecycle()
     val week = cached?.takeIf { it.group.key == group && it.monday == date.weekStart() }
+    val targetCached by model.targetWeek.collectAsStateWithLifecycle()
+    val targetWeek = targetCached?.takeIf { it.target.key == target?.key && it.monday == date.weekStart() }
     val visibleDetails = details?.takeIf { it.key == group }
     var searching by rememberSaveable { mutableStateOf(false) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
@@ -80,12 +90,19 @@ internal fun ScheduleScreen(model: ScheduleViewModel, editLesson: (Lesson) -> Un
             model.pickerRequested.value = false
         }
     }
-    BackHandler(searching) { searching = false }
+    val closeSearch = {
+        model.closeSearch()
+        searching = false
+    }
+    BackHandler(searching, closeSearch)
     if (searching) {
-        GroupSearch(model) { searching = false }
+        ScheduleSearch(model, closeSearch)
         return
     }
 
+    val visibleTarget = target
+    val selectedGroup = group.takeIf { visibleTarget == null }
+    val status = if (visibleTarget == null) groupStatus else targetStatus
     LazyColumn(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -98,30 +115,41 @@ internal fun ScheduleScreen(model: ScheduleViewModel, editLesson: (Lesson) -> Un
             )
         }
         item {
-            Button(onClick = {
-                model.openGroupSearch()
+            SearchActions { mode ->
+                model.openSearch(mode)
                 searching = true
-            }) { Text(stringResource(R.string.schedule_find_group)) }
+            }
         }
-        val selected = group
-        if (selected == null) {
+        if (selectedGroup == null && visibleTarget == null) {
             item { Text(stringResource(R.string.schedule_status)) }
             return@LazyColumn
         }
         item {
-            val name = visibleDetails?.name ?: week?.group?.name ?: selected.id.toString()
             ContentCard(emphasized = true) {
-                Text("$name · ${selected.year}", style = MaterialTheme.typography.titleLarge)
-                if (selected == primary?.key) {
-                    Text(stringResource(R.string.schedule_current_primary))
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { confirming = true }) {
-                            Text(stringResource(R.string.schedule_set_primary))
+                if (visibleTarget != null) {
+                    val kind = ScheduleSearchMode.forTarget(visibleTarget.key.kind)
+                    Text(stringResource(kind.kindLabel), style = MaterialTheme.typography.labelLarge)
+                    Text("${visibleTarget.name} · ${visibleTarget.key.year}", style = MaterialTheme.typography.titleLarge)
+                    visibleTarget.department?.let { Text(it) }
+                    if (primary != null) {
+                        TextButton(onClick = model::showPrimary) {
+                            Text(stringResource(R.string.schedule_open_primary))
                         }
-                        if (primary != null) {
-                            TextButton(onClick = model::showPrimary) {
-                                Text(stringResource(R.string.schedule_open_primary))
+                    }
+                } else if (selectedGroup != null) {
+                    val name = visibleDetails?.name ?: week?.group?.name ?: selectedGroup.id.toString()
+                    Text("$name · ${selectedGroup.year}", style = MaterialTheme.typography.titleLarge)
+                    if (selectedGroup == primary?.key) {
+                        Text(stringResource(R.string.schedule_current_primary))
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { confirming = true }) {
+                                Text(stringResource(R.string.schedule_set_primary))
+                            }
+                            if (primary != null) {
+                                TextButton(onClick = model::showPrimary) {
+                                    Text(stringResource(R.string.schedule_open_primary))
+                                }
                             }
                         }
                     }
@@ -151,28 +179,36 @@ internal fun ScheduleScreen(model: ScheduleViewModel, editLesson: (Lesson) -> Un
         item {
             if (status.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             status.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            if (week != null) {
-                Text(stringResource(R.string.schedule_cached, week.receivedAt.atZone(universityZone).format(updatedFormat)))
-                if (week.sourceCache) Text(stringResource(R.string.schedule_source_cache))
+            val receivedAt = if (visibleTarget == null) week?.receivedAt else targetWeek?.receivedAt
+            val sourceCache = if (visibleTarget == null) week?.sourceCache else targetWeek?.sourceCache
+            if (receivedAt != null) {
+                Text(stringResource(R.string.schedule_cached, receivedAt.atZone(universityZone).format(updatedFormat)))
+                if (sourceCache == true) Text(stringResource(R.string.schedule_source_cache))
             }
         }
-        if (week != null) {
-            if (selected == primary?.key) {
-                item {
-                    val subgroup = primary?.subgroup
-                    SubgroupPicker(week, subgroup) { model.setSubgroup(selected, it) }
-                }
+        val ownGroup = selectedGroup?.takeIf { it == primary?.key }
+        if (ownGroup != null && week != null) {
+            item {
+                SubgroupPicker(week, primary?.subgroup) { model.setSubgroup(ownGroup, it) }
             }
-            val edit: ((Lesson) -> Unit)? = editLesson.takeIf { selected == primary?.key }
+        }
+        val edit = editLesson.takeIf { ownGroup != null }
+        val monday = if (visibleTarget == null) week?.monday else targetWeek?.monday
+        if (monday != null) {
+            val allLessons = if (visibleTarget == null) week?.lessons.orEmpty().map(Lesson::display)
+                else targetWeek?.lessons.orEmpty().map(BrowseLesson::display)
+            val byDate = allLessons.sortedBy { it.start }.groupBy { it.start.toLocalDate() }
+            val verifiedEmpty = if (visibleTarget == null) week?.verifiedEmptyDays.orEmpty() else targetWeek?.verifiedEmptyDays.orEmpty()
+            val key = visibleTarget?.key?.storageKey ?: selectedGroup?.storageKey
             if (weekMode) {
-                items((0L..6L).map(week.monday::plusDays), key = { "${selected.storageKey}/$it" }) { day ->
-                    DayBlock(week, day, edit)
+                items((0L..6L).map(monday::plusDays), key = { "$key/$it" }) { day ->
+                    DayBlock(day, byDate[day].orEmpty(), day in verifiedEmpty, edit)
                 }
             } else {
-                val lessons = week.lessonsOn(date).sortedBy { it.start }
+                val lessons = byDate[date].orEmpty()
                 if (lessons.isEmpty()) item {
                     ContentCard {
-                        Text(stringResource(if (date in week.verifiedEmptyDays) R.string.schedule_empty_day else R.string.schedule_no_confirmed_day))
+                        Text(stringResource(emptyDayLabel(date in verifiedEmpty)))
                     }
                 }
                 items(lessons) { lesson -> ContentCard { LessonItem(lesson, edit) } }
@@ -180,22 +216,41 @@ internal fun ScheduleScreen(model: ScheduleViewModel, editLesson: (Lesson) -> Un
         }
     }
 
-    if (confirming && group != null) {
-        val selected = checkNotNull(group)
+    if (confirming && selectedGroup != null) {
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(R.string.schedule_set_primary)) },
-            text = { Text(stringResource(R.string.schedule_confirm_group, visibleDetails?.name ?: selected.id.toString(), selected.year)) },
+            text = { Text(stringResource(R.string.schedule_confirm_group, visibleDetails?.name ?: selectedGroup.id.toString(), selectedGroup.year)) },
             dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.action_cancel)) } },
             confirmButton = {
                 Button(onClick = {
-                    model.setPrimary(selected)
+                    model.setPrimary(selectedGroup)
                     confirming = false
                 }) { Text(stringResource(R.string.action_confirm)) }
             },
         )
     }
     if (pickingDate) CalendarDateDialog(date, { pickingDate = false }) { model.date.value = it }
+}
+
+@Composable
+private fun SearchActions(open: (ScheduleSearchMode) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ScheduleSearchMode.individual.forEach { mode ->
+                OutlinedButton(
+                    onClick = { open(mode) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                ) {
+                    Text(stringResource(mode.title), textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Button(onClick = { open(ScheduleSearchMode.ALL) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.schedule_find_all))
+        }
+    }
 }
 
 private fun kotlinx.coroutines.flow.MutableStateFlow<LocalDate>.updateDate(step: Long) {
@@ -220,9 +275,13 @@ private fun SubgroupPicker(week: ScheduleWeek, current: Int?, select: (Int?) -> 
 
 @Composable
 internal fun DayBlock(week: ScheduleWeek, day: LocalDate, edit: ((Lesson) -> Unit)? = null) {
+    DayBlock(day, week.lessonsOn(day).sortedBy { it.start }.map(Lesson::display), day in week.verifiedEmptyDays, edit)
+}
+
+@Composable
+private fun DayBlock(day: LocalDate, lessons: List<DisplayLesson>, emptyVerified: Boolean, edit: ((Lesson) -> Unit)?) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val lessons = week.lessonsOn(day).sortedBy { it.start }
-    val actual = lessons.filterNot { it.cancelled || it.graphEntry || it.cycleEntry }
+    val actual = lessons.filterNot { it.original?.cancelled == true || it.graphEntry || it.cycleEntry }
     val start = actual.firstOrNull()?.start
     val end = actual.maxOfOrNull { it.end }
     val numbers = actual.mapNotNull { it.number }.distinct().sorted()
@@ -242,7 +301,7 @@ internal fun DayBlock(week: ScheduleWeek, day: LocalDate, edit: ((Lesson) -> Uni
                         Text("${start.format(timeFormat)}–${end.format(timeFormat)}", style = MaterialTheme.typography.titleLarge)
                         if (numbers.isNotEmpty()) Text(stringResource(R.string.schedule_slots, numbers.joinToString(", ")))
                     } else {
-                        Text(stringResource(if (day in week.verifiedEmptyDays) R.string.schedule_empty_day else R.string.schedule_no_confirmed_day))
+                        Text(stringResource(emptyDayLabel(emptyVerified)))
                     }
                 }
                 Text(if (expanded) "⌃" else "⌄", style = MaterialTheme.typography.titleLarge,
@@ -254,7 +313,7 @@ internal fun DayBlock(week: ScheduleWeek, day: LocalDate, edit: ((Lesson) -> Uni
 }
 
 @Composable
-private fun LessonItem(lesson: Lesson, edit: ((Lesson) -> Unit)?) {
+private fun LessonItem(lesson: DisplayLesson, edit: ((Lesson) -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val time = "${lesson.start.format(timeFormat)}–${lesson.end.format(timeFormat)}"
         Text(if (lesson.number == null) time else stringResource(R.string.schedule_lesson_slot, lesson.number, time),
@@ -262,17 +321,41 @@ private fun LessonItem(lesson: Lesson, edit: ((Lesson) -> Unit)?) {
         Text(lesson.subject, style = MaterialTheme.typography.titleMedium)
         lesson.room?.let { Text(stringResource(R.string.schedule_room, it)) }
         lesson.teacher?.let { Text(it) }
+        lesson.groupName?.let { Text(stringResource(R.string.schedule_lesson_group, it)) }
         lesson.subgroup?.takeIf { it > 0 }?.let { Text(stringResource(R.string.schedule_subgroup, it)) }
         if (lesson.replacement) Text(stringResource(R.string.schedule_replacement))
         if (lesson.graphEntry || lesson.cycleEntry) Text(stringResource(R.string.schedule_special_entry))
-        if (edit != null && !lesson.graphEntry && !lesson.cycleEntry && !lesson.cancelled) {
-            TextButton(onClick = { edit(lesson) }) { Text(stringResource(R.string.condition_from_lesson)) }
+        val original = lesson.original
+        if (edit != null && original != null && !lesson.graphEntry && !lesson.cycleEntry && !original.cancelled) {
+            TextButton(onClick = { edit(original) }) { Text(stringResource(R.string.condition_from_lesson)) }
         }
     }
 }
 
+private fun emptyDayLabel(verified: Boolean) = if (verified) R.string.schedule_empty_day else R.string.schedule_no_confirmed_day
+
+private data class DisplayLesson(
+    val start: LocalDateTime,
+    val end: LocalDateTime,
+    val number: Int?,
+    val subgroup: Int?,
+    val subject: String,
+    val teacher: String?,
+    val room: String?,
+    val groupName: String?,
+    val replacement: Boolean,
+    val graphEntry: Boolean,
+    val cycleEntry: Boolean,
+    val original: Lesson? = null,
+)
+
+private fun Lesson.display() = DisplayLesson(start, end, number, subgroup, subject, teacher, room, null, replacement, graphEntry, cycleEntry, this)
+
+private fun BrowseLesson.display() = DisplayLesson(start, end, number, subgroup, subject, teacher, room, groupName, replacement, graphEntry, cycleEntry)
+
 @Composable
-private fun GroupSearch(model: ScheduleViewModel, close: () -> Unit) {
+private fun ScheduleSearch(model: ScheduleViewModel, close: () -> Unit) {
+    val mode by model.searchMode.collectAsStateWithLifecycle()
     val query by model.query.collectAsStateWithLifecycle()
     val year by model.year.collectAsStateWithLifecycle()
     val years by model.years.collectAsStateWithLifecycle()
@@ -281,14 +364,18 @@ private fun GroupSearch(model: ScheduleViewModel, close: () -> Unit) {
     val status by model.catalogStatus.collectAsStateWithLifecycle()
     val manual by model.manualStatus.collectAsStateWithLifecycle()
     var choosingYear by rememberSaveable { mutableStateOf(false) }
-    var groupId by rememberSaveable { mutableStateOf("") }
+    var typedId by rememberSaveable(mode) { mutableStateOf("") }
+    var idMode by rememberSaveable { mutableStateOf(ScheduleSearchMode.GROUP) }
+    var choosingIdType by rememberSaveable { mutableStateOf(false) }
+    val loading = mode.sources.any { status[it]?.loading == true }
+    val visibleMatches = matches.filter { it.mode in mode.sources }
     LazyColumn(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
             TextButton(onClick = close) { Text(stringResource(R.string.schedule_to_week)) }
-            Text(stringResource(R.string.schedule_find_group), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(mode.title), style = MaterialTheme.typography.headlineSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column {
                     TextButton(onClick = { choosingYear = true }) { Text(year) }
@@ -306,40 +393,67 @@ private fun GroupSearch(model: ScheduleViewModel, close: () -> Unit) {
             }
             OutlinedTextField(
                 query, { model.query.value = it },
-                label = { Text(stringResource(R.string.schedule_search_hint)) },
+                label = { Text(stringResource(mode.hint)) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
             )
         }
         item {
             OutlinedTextField(
-                groupId, { groupId = it.filter { char -> char in '0'..'9' }.take(19) },
-                label = { Text(stringResource(R.string.schedule_manual_id)) },
+                typedId, { typedId = it.filter { char -> char in '0'..'9' }.take(19) },
+                label = { Text(stringResource(if (mode == ScheduleSearchMode.GROUP) R.string.schedule_manual_id else R.string.schedule_manual_target_id)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
             )
-            val id = groupId.toLongOrNull()?.takeIf { it > 0 }
-            TextButton(onClick = { id?.let { model.openManual(it, close) } }, enabled = id != null && !manual.loading) {
-                Text(stringResource(R.string.schedule_open_id))
+            val id = typedId.toLongOrNull()?.takeIf { it > 0 }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (mode == ScheduleSearchMode.ALL) {
+                    Column {
+                        TextButton(onClick = { choosingIdType = true }) { Text(stringResource(idMode.kindLabel)) }
+                        DropdownMenu(expanded = choosingIdType, onDismissRequest = { choosingIdType = false }) {
+                            ScheduleSearchMode.individual.forEach { option ->
+                                DropdownMenuItem(text = { Text(stringResource(option.kindLabel)) }, onClick = {
+                                    idMode = option
+                                    choosingIdType = false
+                                })
+                            }
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { id?.let { model.openManual(if (mode == ScheduleSearchMode.ALL) idMode else mode, it, close) } },
+                    enabled = id != null && !manual.loading,
+                ) { Text(stringResource(R.string.schedule_open_id)) }
             }
-            if (status.loading || manual.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            status.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            if (loading || manual.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            mode.sources.forEach { source ->
+                status[source]?.error?.let { error ->
+                    val message = if (mode == ScheduleSearchMode.ALL) {
+                        stringResource(R.string.schedule_catalog_error, stringResource(source.kindLabel), stringResource(error))
+                    } else stringResource(error)
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                }
+            }
             manual.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            if (matches.isEmpty() && !status.loading && status.error == null) Text(stringResource(R.string.schedule_no_groups))
-            if (matches.size == 100) Text(stringResource(R.string.schedule_refine_search))
+            if (visibleMatches.isEmpty() && !loading && mode.sources.none { status[it]?.error != null }) {
+                Text(stringResource(if (mode == ScheduleSearchMode.GROUP) R.string.schedule_no_groups else R.string.schedule_no_matches))
+            }
+            if (visibleMatches.groupingBy { it.mode }.eachCount().values.any { it == 100 }) {
+                Text(stringResource(if (mode == ScheduleSearchMode.GROUP) R.string.schedule_refine_search else R.string.schedule_refine_catalogs))
+            }
         }
-        items(matches, key = { it.group.key.storageKey }) { match ->
-            val group = match.group
+        items(visibleMatches, key = { it.key }) { match ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = {
-                    model.showGroup(group)
+                    model.showMatch(match)
                     close()
                 }, modifier = Modifier.weight(1f)) {
                     Column(Modifier.fillMaxWidth()) {
-                        Text(group.name, style = MaterialTheme.typography.titleMedium)
-                        Text(listOfNotNull(group.faculty, group.key.year, group.key.id.toString()).joinToString(" · "))
+                        if (mode == ScheduleSearchMode.ALL) Text(stringResource(match.mode.kindLabel), style = MaterialTheme.typography.labelMedium)
+                        Text(match.name, style = MaterialTheme.typography.titleMedium)
+                        Text(match.details)
                     }
                 }
-                TextButton(onClick = { model.toggleFavorite(group) }) {
+                TextButton(onClick = { model.toggleFavorite(match) }) {
                     Text(stringResource(if (match.favorite) R.string.schedule_unfavorite else R.string.schedule_favorite))
                 }
             }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import org.unialarm.app.MainActivity
 import org.unialarm.app.R
 import org.unialarm.app.UniAlarmApplication
+import org.unialarm.app.core.network.mayRetryScheduledRequest
 import org.unialarm.app.data.schedule.ScheduleRepository
 import org.unialarm.app.data.settings.GroupSelection
 import org.unialarm.app.domain.alarm.AlarmOperation
@@ -35,7 +36,6 @@ import org.unialarm.app.domain.alarm.outageAlarmAt
 import org.unialarm.app.domain.alarm.shouldRetryScheduleCheck
 import org.unialarm.app.domain.alarm.studyAlarmChange
 import org.unialarm.app.domain.schedule.GroupKey
-import org.unialarm.app.domain.schedule.ScheduleException
 import org.unialarm.app.domain.schedule.ScheduleWeek
 import org.unialarm.app.domain.schedule.universityZone
 import org.unialarm.app.domain.schedule.weekStart
@@ -62,6 +62,8 @@ internal enum class SyncOutcome {
     DISABLED, NO_PROFILE, COMPLETE, CACHED, EXACT_ACCESS, SCHEDULER_ERROR, RETRYABLE, CHANGED,
     WAITING_CHECKS, CHECKS_FAILED, FALLBACK_ARMED, FALLBACK_PRESERVED,
 }
+
+private enum class RefreshResult { UPDATED, RETRYABLE, UNAVAILABLE }
 
 internal class StudySyncCoordinator(private val app: UniAlarmApplication, private val schedule: ScheduleRepository = app.schedule) {
     private val mutex = Mutex()
@@ -93,10 +95,11 @@ internal class StudySyncCoordinator(private val app: UniAlarmApplication, privat
         if (progress.finalized) return@withLock SyncOutcome.COMPLETE
         var fetched = false
         if (time.toString() !in progress.outcomes) {
-            fetched = refreshWeek(inputs.profile.key, day, force = true)
+            val refresh = refreshWeek(inputs.profile.key, day, force = true)
+            fetched = refresh == RefreshResult.UPDATED
             if (!stillCurrent(inputs)) return@withLock report(SyncOutcome.CHANGED)
             if (!fetched) {
-                val retry = shouldRetryScheduleCheck(progress.previousFailures(time), false)
+                val retry = refresh == RefreshResult.RETRYABLE && shouldRetryScheduleCheck(progress.previousFailures(time), false)
                 progress = progress.fail(time)
                 if (retry) {
                     app.automation.saveProgress(batch.key, progress, today)
@@ -146,7 +149,7 @@ internal class StudySyncCoordinator(private val app: UniAlarmApplication, privat
         val weeks = mutableMapOf<LocalDate, ScheduleWeek?>()
         val refreshed = mutableSetOf<LocalDate>()
         for (monday in days.map(LocalDate::weekStart).distinct()) {
-            if (refreshWeek(inputs.profile.key, monday, force)) refreshed.add(monday)
+            if (refreshWeek(inputs.profile.key, monday, force) == RefreshResult.UPDATED) refreshed.add(monday)
             weeks[monday] = schedule.observeWeek(inputs.profile.key, monday).first()
         }
 
@@ -224,21 +227,13 @@ internal class StudySyncCoordinator(private val app: UniAlarmApplication, privat
         return if (result == AlarmOperation.APPLIED) SyncOutcome.FALLBACK_ARMED else result.toSyncOutcome()
     }
 
-    private suspend fun refreshWeek(key: GroupKey, day: LocalDate, force: Boolean): Boolean = try {
+    private suspend fun refreshWeek(key: GroupKey, day: LocalDate, force: Boolean): RefreshResult = try {
         schedule.refreshWeek(key, day, force)
-        schedule.observeWeek(key, day).first()?.sourceCache == false
+        if (schedule.observeWeek(key, day).first()?.sourceCache == false) RefreshResult.UPDATED else RefreshResult.RETRYABLE
     } catch (e: CancellationException) {
         throw e
-    } catch (_: java.io.IOException) {
-        false
-    } catch (_: retrofit2.HttpException) {
-        false
-    } catch (_: ScheduleException) {
-        false
-    } catch (_: kotlinx.serialization.SerializationException) {
-        false
-    } catch (_: java.time.format.DateTimeParseException) {
-        false
+    } catch (e: Exception) {
+        if (mayRetryScheduledRequest(e)) RefreshResult.RETRYABLE else RefreshResult.UNAVAILABLE
     }
 
     private fun calculate(

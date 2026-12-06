@@ -162,13 +162,18 @@ internal interface ScheduleDao {
     entities = [
         GroupRow::class, GroupCatalogRow::class, GroupFavorite::class, GroupVisit::class,
         WeekRow::class, LessonRow::class, NativeAlarmRow::class, AlarmHistoryRow::class,
+        TargetRow::class, TargetCatalogRow::class, TargetSavedRow::class, BrowseWeekRow::class, BrowseLessonRow::class,
     ],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    version = 5,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
+    ],
     exportSchema = true,
 )
 internal abstract class UniAlarmDatabase : RoomDatabase() {
     abstract fun groups(): GroupDao
     abstract fun schedule(): ScheduleDao
+    abstract fun browse(): BrowseDao
     abstract fun alarms(): NativeAlarmDao
 }

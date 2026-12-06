@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
             val appearance by services.appearance.appearance.collectAsStateWithLifecycle(Appearance())
             UniAlarmTheme(appearance, window) {
                 val schedule = viewModel<ScheduleViewModel> {
-                    ScheduleViewModel(services.schedule, services.groups, services.clock) { SyncWork.request(services) }
+                    ScheduleViewModel(services.schedule, services.browse, services.groups, services.clock) { SyncWork.request(services) }
                 }
                 val wake = viewModel<WakeViewModel> {
                     WakeViewModel(

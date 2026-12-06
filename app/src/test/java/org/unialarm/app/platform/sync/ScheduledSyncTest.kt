@@ -21,6 +21,8 @@ import org.unialarm.app.data.schedule.ScheduleRepository
 import org.unialarm.app.data.schedule.dstuApi
 import org.unialarm.app.data.settings.userPreferences
 import org.unialarm.app.domain.alarm.AlarmBackend
+import org.unialarm.app.domain.alarm.AlarmOperation
+import org.unialarm.app.domain.alarm.AlarmSound
 import org.unialarm.app.domain.alarm.AutomationOptions
 import org.unialarm.app.domain.alarm.CheckBatch
 import org.unialarm.app.domain.alarm.WakeRule
@@ -91,6 +93,20 @@ class ScheduledSyncTest {
         assertEquals(day.atTime(8, 35).atZone(universityZone).toInstant(), offer.offeredAt)
         assertTrue(app.nativeAlarms.alarms.first().isEmpty())
         assertNull(app.externalAlarmPreferences.receipt(day).first())
+    }
+
+    @Test
+    fun serverDenialsDoNotRetryOrRemoveAnAlreadyArmedAlarm() = runBlocking {
+        initialize()
+        val at = day.atTime(7, 45).atZone(universityZone).toInstant()
+        assertEquals(AlarmOperation.APPLIED, app.nativeAlarms.set("study/$day", at, AlarmSound(), automatic = true))
+        val original = app.nativeAlarms.alarms.first().single()
+        val (early, late) = batch.times
+        repeat(2) { server.enqueue(MockResponse(code = 403)) }
+        assertEquals(SyncOutcome.WAITING_CHECKS, sync.runScheduled(day, early, batch.key))
+        assertEquals(SyncOutcome.FALLBACK_PRESERVED, sync.runScheduled(day, late, batch.key))
+        assertEquals(original, app.nativeAlarms.alarms.first().single())
+        assertEquals(2, server.requestCount)
     }
 
     private suspend fun initialize() {

@@ -28,7 +28,7 @@ import org.unialarm.app.core.designsystem.LocalAppearancePalette
 
 internal fun paletteColors(palette: AppearancePalette, dark: Boolean): ColorScheme {
     val swatches = if (dark) palette.dark else palette.light
-    val background = opaque(swatches.background)
+    val background = if (dark) Color.Black else opaque(swatches.background)
     val surface = opaque(swatches.surface)
     val brand = opaque(swatches.primary)
     val accent = opaque(swatches.accent)
@@ -68,6 +68,13 @@ internal fun paletteColors(palette: AppearancePalette, dark: Boolean): ColorSche
         surfaceContainerHighest = lerp(surface, ink, 0.12f),
     )
 }
+
+internal fun ColorScheme.withBlackBackground(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    onBackground = readableOn(onBackground, Color.Black),
+)
 
 private fun opaque(rgb: Int) = Color(0xFF000000L or rgb.toLong())
 
@@ -109,7 +116,7 @@ internal fun UniAlarmTheme(appearance: Appearance = Appearance(), window: Window
         }
     }
     val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && appearance.dynamic && appearance.palette == AppearancePalette.CLASSIC) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        if (dark) dynamicDarkColorScheme(context).withBlackBackground() else dynamicLightColorScheme(context)
     } else remember(appearance.palette, dark) { paletteColors(appearance.palette, dark) }
     CompositionLocalProvider(LocalAppearancePalette provides appearance.palette) {
         MaterialTheme(

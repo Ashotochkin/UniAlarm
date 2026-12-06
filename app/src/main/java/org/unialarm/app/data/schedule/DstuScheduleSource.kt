@@ -1,6 +1,7 @@
 package org.unialarm.app.data.schedule
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import org.unialarm.app.domain.schedule.GroupKey
 import org.unialarm.app.domain.schedule.Lesson
@@ -17,21 +18,27 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeParseException
 
-internal class DstuScheduleSource(private val api: DstuApi, private val clock: Clock) {
-    suspend fun years(): List<String> = api.years().requiredData().years
-        .takeIf { it.isNotEmpty() && it.all(::validAcademicYear) }
-        ?.distinct()?.sortedDescending() ?: invalid()
+internal interface DstuRequests {
+    suspend fun <T : Any> execute(block: suspend (DstuApi) -> T): T
+}
 
-    suspend fun groups(year: String): List<StudyGroup> {
+internal class DstuScheduleSource(private val requests: DstuRequests, private val clock: Clock) {
+    constructor(api: DstuApi, clock: Clock) : this(object : DstuRequests {
+        override suspend fun <T : Any> execute(block: suspend (DstuApi) -> T): T = block(api)
+    }, clock)
+
+    suspend fun years(): List<String> = requests.execute(::publishedYears)
+
+    suspend fun groups(year: String): List<StudyGroup> = requests.execute { api ->
         val groups = api.groups(year).requiredData().map { row ->
             if (row.id <= 0 || row.name.isBlank() || row.yearName != year) invalid()
             StudyGroup(GroupKey(year, row.id), row.name.trim(), row.facul, row.kurs)
         }.distinct()
         if (groups.isEmpty() || groups.distinctBy { it.key }.size != groups.size) invalid()
-        return groups
+        groups
     }
 
-    suspend fun week(key: GroupKey, monday: LocalDate): ScheduleWeek {
+    suspend fun week(key: GroupKey, monday: LocalDate): ScheduleWeek = requests.execute { api ->
         require(monday.dayOfWeek == DayOfWeek.MONDAY)
         val week = api.schedule(key.id, monday.toString(), key.year).requiredData()
         val info = week.info
@@ -50,21 +57,45 @@ internal class DstuScheduleSource(private val api: DstuApi, private val clock: C
         val verifiedEmpty = if (possibleEmpty.isEmpty() || info.fixedInCache || week.isCyclicalSchedule) {
             emptySet()
         } else {
-            verifyEmptyDays(key, monday, occupiedDays, possibleEmpty)
+            verifyEmptyDays(monday, occupiedDays, possibleEmpty) { api.dates(key.id, key.year) }
         }
-        return ScheduleWeek(
+        ScheduleWeek(
             group, monday, lessons, clock.instant(), dateTime(info.dateUploadingRasp),
             info.fixedInCache, verifiedEmpty,
         )
     }
 
-    private suspend fun verifyEmptyDays(
-        key: GroupKey,
-        monday: LocalDate,
-        occupied: Set<LocalDate>,
-        candidates: List<LocalDate>,
-    ): Set<LocalDate> = try {
-        val result = api.dates(key.id, key.year).requiredData()
+    private fun lesson(row: LessonDto, group: StudyGroup, monday: LocalDate, cyclic: Boolean): Lesson {
+        val (start, end) = lessonTimes(row, monday)
+        val matchesGroup = row.groupId == group.key.id ||
+            ((row.groupId == null || row.groupId == 0L) && row.groupName?.trim() == group.name)
+        if (!matchesGroup || (row.year != null && row.year != group.key.year)) invalid()
+        return Lesson(
+            group = group.key,
+            sourceId = row.id,
+            start = start,
+            end = end,
+            number = row.number?.takeIf { it > 0 },
+            subgroup = row.subgroup?.takeIf { it >= 0 },
+            subject = row.subject?.takeIf { it.isNotBlank() } ?: invalid(),
+            teacher = row.teacher?.takeIf { it.isNotBlank() },
+            room = row.room?.takeIf { it.isNotBlank() },
+            replacement = row.replacement == true,
+            graphEntry = row.graphEntry == true,
+            cycleEntry = cyclic || row.cycleEntry == true,
+            weekType = row.weekType,
+        )
+    }
+}
+
+internal suspend fun verifyEmptyDays(
+    monday: LocalDate,
+    occupied: Set<LocalDate>,
+    candidates: List<LocalDate>,
+    load: suspend () -> Envelope<DatesDto>,
+): Set<LocalDate> = withTimeoutOrNull(3_000) {
+    try {
+        val result = load().requiredData()
         val published = result.dates.map(LocalDate::parse).toSet()
         val lower = LocalDate.parse(result.minDate)
         val upper = LocalDate.parse(result.maxDate)
@@ -89,43 +120,33 @@ internal class DstuScheduleSource(private val api: DstuApi, private val clock: C
     } catch (_: ScheduleException) {
         emptySet()
     }
+} ?: emptySet()
 
-    private fun lesson(row: LessonDto, group: StudyGroup, monday: LocalDate, cyclic: Boolean): Lesson {
-        val start = dateTime(row.start) ?: invalid()
-        val end = dateTime(row.end) ?: invalid()
-        val day = dateTime(row.day)?.toLocalDate() ?: invalid()
-        val matchesGroup = row.groupId == group.key.id ||
-            ((row.groupId == null || row.groupId == 0L) && row.groupName?.trim() == group.name)
-        if (!matchesGroup || (row.year != null && row.year != group.key.year) || day != start.toLocalDate() ||
-            day < monday || day >= monday.plusDays(7) || end <= start ||
-            (row.startTime != null && LocalTime.parse(row.startTime) != start.toLocalTime()) ||
-            (row.endTime != null && LocalTime.parse(row.endTime) != end.toLocalTime())
-        ) invalid()
-        return Lesson(
-            group = group.key,
-            sourceId = row.id,
-            start = start,
-            end = end,
-            number = row.number?.takeIf { it > 0 },
-            subgroup = row.subgroup?.takeIf { it >= 0 },
-            subject = row.subject?.takeIf { it.isNotBlank() } ?: invalid(),
-            teacher = row.teacher?.takeIf { it.isNotBlank() },
-            room = row.room?.takeIf { it.isNotBlank() },
-            replacement = row.replacement == true,
-            graphEntry = row.graphEntry == true,
-            cycleEntry = cyclic || row.cycleEntry == true,
-            weekType = row.weekType,
-        )
-    }
+internal fun lessonTimes(row: LessonDto, monday: LocalDate): Pair<LocalDateTime, LocalDateTime> {
+    val start = dateTime(row.start) ?: invalid()
+    val end = dateTime(row.end) ?: invalid()
+    val day = dateTime(row.day)?.toLocalDate() ?: invalid()
+    if (day != start.toLocalDate() || day < monday || day >= monday.plusDays(7) || end <= start ||
+        (row.startTime != null && LocalTime.parse(row.startTime) != start.toLocalTime()) ||
+        (row.endTime != null && LocalTime.parse(row.endTime) != end.toLocalTime())
+    ) invalid()
+    return start to end
 }
+
+internal suspend fun publishedYears(api: DstuApi): List<String> = api.years().requiredData().years
+    .takeIf { it.isNotEmpty() && it.all(::validAcademicYear) }
+    ?.distinct()?.sortedDescending() ?: invalid()
 
 private val yearPattern = Regex("[0-9]{4}-[0-9]{4}")
 
 private fun validAcademicYear(value: String): Boolean =
     yearPattern.matches(value) && value.take(4).toInt() + 1 == value.takeLast(4).toInt()
 
-private fun dateTime(value: String?): LocalDateTime? = value?.let(LocalDateTime::parse)
+internal fun dateTime(value: String?): LocalDateTime? = value?.let(LocalDateTime::parse)
 
-private fun <T> Envelope<T>.requiredData(): T = data?.takeIf { state == 1 } ?: invalid()
+internal fun <T> Envelope<T>.requiredData(): T {
+    if (state != 1) throw ScheduleException(Reason.API_REJECTED)
+    return data ?: invalid()
+}
 
-private fun invalid(): Nothing = throw ScheduleException(Reason.INVALID_RESPONSE)
+internal fun invalid(): Nothing = throw ScheduleException(Reason.INVALID_RESPONSE)

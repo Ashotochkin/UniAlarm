@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -17,6 +20,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.unialarm.app.core.database.UniAlarmDatabase
 import org.unialarm.app.core.database.RoomNativeAlarmStore
+import org.unialarm.app.core.network.NetworkDiagnostics
+import org.unialarm.app.core.network.NetworkFallbackExecutor
+import org.unialarm.app.core.network.Route
+import org.unialarm.app.core.network.RouteKind
+import org.unialarm.app.core.network.RoutePlan
+import org.unialarm.app.core.network.RoutingMode
 import org.unialarm.app.domain.alarm.AlarmPhase
 import org.unialarm.app.domain.alarm.AlarmSound
 import org.unialarm.app.domain.alarm.NativeAlarm
@@ -63,6 +72,36 @@ class ScheduleRepositoryTest {
         assertEquals(1, original?.lessons?.size)
         api.offline = true
         assertTrue(runCatching { repo.refreshWeek(key, day, force = true) }.exceptionOrNull() is IOException)
+        assertEquals(original, repo.observeWeek(key, day).first())
+    }
+
+    @Test
+    fun overlappingForcedRefreshesShareOneSuccessfulRequest() = runBlocking {
+        val repo = repository()
+        val gate = CompletableDeferred<Unit>()
+        api.requestGate = gate
+        val first = async { repo.refreshWeek(key, day, force = true) }
+        api.requestStarted.await()
+        val second = async(start = CoroutineStart.UNDISPATCHED) { repo.refreshWeek(key, day, force = true) }
+        gate.complete(Unit)
+        assertEquals(first.await(), second.await())
+        assertEquals(1, api.scheduleRequests)
+    }
+
+    @Test
+    fun failedDirectAndVpnRequestsKeepTheLastValidatedSnapshot() = runBlocking {
+        val executor = NetworkFallbackExecutor(NetworkDiagnostics())
+        val routes = listOf(Route("direct", RouteKind.DIRECT, true), Route("vpn", RouteKind.VPN, true))
+        val source = DstuScheduleSource(object : DstuRequests {
+            override suspend fun <T : Any> execute(block: suspend (DstuApi) -> T): T =
+                executor.run(RoutingMode.DIRECT_FIRST, RoutePlan(routes), { routes }) { _, _ -> block(api) }
+        }, clock)
+        val repo = ScheduleRepository(source, db, clock)
+        repo.refreshWeek(key, day, force = true)
+        val original = repo.observeWeek(key, day).first()
+        api.offline = true
+        assertTrue(runCatching { repo.refreshWeek(key, day, force = true) }.exceptionOrNull() is IOException)
+        assertEquals(3, api.scheduleRequests)
         assertEquals(original, repo.observeWeek(key, day).first())
     }
 
@@ -171,6 +210,15 @@ class ScheduleRepositoryTest {
     private fun repository() = ScheduleRepository(DstuScheduleSource(api, clock), db, clock)
 
     private class TestApi : DstuApi {
+        override suspend fun teachers(year: String): Envelope<List<TargetDto>> = error("Unexpected teacher catalog")
+        override suspend fun rooms(year: String): Envelope<List<TargetDto>> = error("Unexpected room catalog")
+        override suspend fun targetSchedule(teacher: Long?, room: Long?, monday: String, year: String): Envelope<TargetWeekDto> =
+            error("Unexpected teacher or room schedule")
+        override suspend fun targetDates(teacher: Long?, room: Long?, year: String): Envelope<DatesDto> =
+            error("Unexpected teacher or room dates")
+        val requestStarted = CompletableDeferred<Unit>()
+        var requestGate: CompletableDeferred<Unit>? = null
+        var scheduleRequests = 0
         var offline = false
         var lessonStarts = listOf("08:30:00")
         var subject = "Тестовое занятие"
@@ -180,6 +228,9 @@ class ScheduleRepositoryTest {
         override suspend fun groups(year: String) = Envelope(1, catalog)
 
         override suspend fun schedule(id: Long, monday: String, year: String): Envelope<WeekDto> {
+            scheduleRequests++
+            requestStarted.complete(Unit)
+            requestGate?.await()
             if (offline) throw IOException("offline test")
             return Envelope(
                 1,

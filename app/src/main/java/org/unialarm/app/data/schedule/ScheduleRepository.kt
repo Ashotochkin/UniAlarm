@@ -25,6 +25,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicLong
 
 internal data class GroupMatch(val group: StudyGroup, val favorite: Boolean)
 
@@ -37,6 +38,8 @@ internal class ScheduleRepository(
     private val schedules = database.schedule()
     private val catalogMutex = Mutex()
     private val weekMutex = Mutex()
+    private val catalogRefreshes = RecentRefreshes()
+    private val weekRefreshes = RecentRefreshes()
 
     val cachedYears: Flow<List<String>> = groups.cachedYears()
 
@@ -63,23 +66,28 @@ internal class ScheduleRepository(
     fun observeSubjects(key: GroupKey): Flow<List<String>> = schedules.subjects(key.source, key.year, key.id)
         .map { names -> names.map(String::trim).filter(String::isNotEmpty).distinctBy(::searchKey).sortedBy(::searchKey) }
 
-    suspend fun refreshCatalog(year: String, force: Boolean = false) = catalogMutex.withLock {
-        val stamp = groups.catalogTimestamp("dstu", year)
-        if (!force && isFresh(stamp, Duration.ofDays(1))) return@withLock
-        val rows = source.groups(year).map { it.row(listed = true) }
-        database.withTransaction {
-            groups.delistCatalog("dstu", year)
-            groups.updateGroups(rows)
-            groups.updateCatalog(GroupCatalogRow("dstu", year, clock.millis()))
+    suspend fun refreshCatalog(year: String, force: Boolean = false) {
+        val before = catalogRefreshes.generation()
+        catalogMutex.withLock {
+            val stamp = groups.catalogTimestamp("dstu", year)
+            if (catalogRefreshes.completedAfter(year, before) || !force && isFresh(stamp, Duration.ofDays(1))) return@withLock
+            val rows = source.groups(year).map { it.row(listed = true) }
+            database.withTransaction {
+                groups.delistCatalog("dstu", year)
+                groups.updateGroups(rows)
+                groups.updateCatalog(GroupCatalogRow("dstu", year, clock.millis()))
+            }
+            catalogRefreshes.recordSuccess(year)
         }
     }
 
-    suspend fun refreshWeek(key: GroupKey, day: LocalDate, force: Boolean = false): StudyGroup =
-        weekMutex.withLock {
+    suspend fun refreshWeek(key: GroupKey, day: LocalDate, force: Boolean = false): StudyGroup {
+        val before = weekRefreshes.generation()
+        return weekMutex.withLock {
             val id = cacheKey(key, day)
             val previous = schedules.metadata(id)
-            if (!force && previous != null && !previous.sourceCache &&
-                isFresh(previous.receivedAt, Duration.ofHours(6))
+            if (previous != null && !previous.sourceCache &&
+                (weekRefreshes.completedAfter(id, before) || !force && isFresh(previous.receivedAt, Duration.ofHours(6)))
             ) {
                 return@withLock StudyGroup(key, previous.groupName)
             }
@@ -98,8 +106,10 @@ internal class ScheduleRepository(
                 schedules.removeLessons(id)
                 schedules.insertLessons(snapshot.lessons.mapIndexed { index, lesson -> lesson.row(id, index) })
             }
+            if (!snapshot.sourceCache) weekRefreshes.recordSuccess(id)
             snapshot.group
         }
+    }
 
     suspend fun recordVisit(group: StudyGroup) = database.withTransaction {
         groups.rememberGroup(group.row(listed = false))
@@ -113,10 +123,26 @@ internal class ScheduleRepository(
         if (groups.removeFavorite(key) == 0) groups.addFavorite(GroupFavorite(key))
     }
 
-    private fun isFresh(stamp: Long?, duration: Duration): Boolean =
-        stamp?.let { Duration.between(Instant.ofEpochMilli(it), clock.instant()) }?.let {
-            !it.isNegative && it < duration
-        } ?: false
+    private fun isFresh(stamp: Long?, duration: Duration) = isFresh(stamp, duration, clock)
+}
+
+internal fun isFresh(stamp: Long?, duration: Duration, clock: Clock): Boolean {
+    val age = stamp?.let { Duration.between(Instant.ofEpochMilli(it), clock.instant()) } ?: return false
+    return !age.isNegative && age < duration
+}
+
+internal class RecentRefreshes {
+    private val version = AtomicLong()
+    private val completed = LinkedHashMap<String, Long>()
+
+    fun generation(): Long = version.get()
+    fun completedAfter(key: String, generation: Long): Boolean = (completed[key] ?: 0L) > generation
+
+    fun recordSuccess(key: String) {
+        completed.remove(key)
+        completed[key] = version.incrementAndGet()
+        if (completed.size > 24) completed.remove(completed.keys.first())
+    }
 }
 
 private fun cacheKey(key: GroupKey, day: LocalDate) = "${key.storageKey}/${day.weekStart()}"

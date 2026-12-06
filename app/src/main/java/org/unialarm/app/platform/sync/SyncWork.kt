@@ -55,7 +55,7 @@ internal object SyncWork {
                 val delay = Duration.between(now, startsAt).coerceAtLeast(Duration.ZERO)
                 val request = OneTimeWorkRequestBuilder<ScheduleWorker>()
                     .setInitialDelay(delay)
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
                     .setInputData(workDataOf(DAY to day.toString(), TIME to time.toString(), BATCH to batch.key))
                     .addTag(PLANNED)
                     .build()

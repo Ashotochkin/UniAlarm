@@ -102,6 +102,7 @@ internal fun SettingsScreen(services: UniAlarmApplication, chooseTheme: () -> Un
             }
         }
         item { ContentCard { AppearanceOptions(services, chooseTheme) } }
+        item { ContentCard { NetworkSettings(services) } }
         item { ContentCard { Diagnostics(services) } }
     }
 }

@@ -2,6 +2,7 @@ package org.unialarm.app.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.darkColorScheme
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -34,5 +35,19 @@ class PaletteContrastTest {
         val a = first.luminance()
         val b = second.luminance()
         return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+    }
+
+    @Test
+    fun everyDarkPaletteAndDynamicColorsUsePureBlackOnlyForTheBase() {
+        for (palette in AppearancePalette.entries) {
+            val colors = paletteColors(palette, dark = true)
+            assertEquals(Color.Black, colors.background)
+            assertEquals(Color.Black, colors.surface)
+            assertEquals(Color.Black, colors.surfaceContainerLowest)
+            assertTrue(colors.surfaceContainerLow != Color.Black)
+        }
+        val dynamic = darkColorScheme(surface = Color.DarkGray, surfaceContainerLow = Color.Gray)
+        assertEquals(Color.Black, dynamic.withBlackBackground().background)
+        assertEquals(Color.Gray, dynamic.withBlackBackground().surfaceContainerLow)
     }
 }

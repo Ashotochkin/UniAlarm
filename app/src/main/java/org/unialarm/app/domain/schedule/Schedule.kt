@@ -64,5 +64,5 @@ internal data class ScheduleWeek(
 }
 
 internal class ScheduleException(val reason: Reason, val group: StudyGroup? = null) : Exception(reason.name) {
-    enum class Reason { INVALID_RESPONSE, UNKNOWN_GROUP, UNPUBLISHED_WEEK }
+    enum class Reason { INVALID_RESPONSE, UNKNOWN_GROUP, UNPUBLISHED_WEEK, API_REJECTED }
 }
