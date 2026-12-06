@@ -69,3 +69,9 @@ test -s "$ANDROID_HOME/build-tools/36.0.0/zipalign"
 Debug-сборка приложения и тестовый APK собраны 6 декабря 2026 года. `zipalign` подтвердил выравнивание APK, `apksigner` — подпись v2. Package ID `org.unialarm.app.debug`, min API 26, target API 37. Итоговый прогон, включая реальные запросы и тесты на Galaxy, описан в [TESTING.md](TESTING.md#результаты-проверки-mvp).
 
 WorkManager закреплён на 2.11.2. На 2.12.0 анализ Lint завершился внутренней ошибкой FIR при проверке API. Полная сборка с 2.11.2 проходит. Для будущего релиза используется `org.unialarm.app` и отдельная release-подпись. Ключ и пароли хранятся вне репозитория. Версии релизов следуют [Semantic Versioning](https://semver.org/).
+
+## Иконка приложения и CI
+
+Исходник иконки хранится в [app/artwork/launcher](../app/artwork/launcher). Адаптивная иконка Android использует цветной PNG из SVG и монохромную маску его обводки, оба в `app/src/main/res/drawable-nodpi`. Они подготовлены в размере 432×432.
+
+GitHub Actions запускает JVM-тесты, Android Lint и сборку APK при отправке в `main` и при pull request. Первоначальный прогон 0.2.1 получил HTTP 429 от Maven Central при загрузке Android-образа для Robolectric. Для этих загрузок в CI используется зеркало Maven Central, указанное в документации Google Cloud. Обычная локальная сборка сохраняет исходный репозиторий. [Настройка Robolectric](https://robolectric.org/configuring/) · [Зеркало Maven Central](https://docs.cloud.google.com/docs/buildpacks/java#google-cloud-hosted-maven-central-mirror)

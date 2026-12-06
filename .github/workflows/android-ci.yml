@@ -32,6 +32,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.1' 'build-tools;36.0.0' platform-tools
           test -f "$ANDROID_HOME/platforms/android-37.1/android.jar"
       - name: Verify the build toolchain and build
+        env:
+          UNIALARM_ROBOLECTRIC_REPOSITORY: https://maven-central.storage-download.googleapis.com/maven2
         run: |
           ./gradlew --version
           ./gradlew --console=plain test lint assembleDebug assembleDebugAndroidTest

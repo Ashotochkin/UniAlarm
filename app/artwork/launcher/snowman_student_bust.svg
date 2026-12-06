@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="67 -10 480 480">
+  <title>Снеговик в академической шапочке</title>
+  <g color="black" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="none" stroke-width="16">
+      <path d="M153 409C187 350 241 318 306 318C371 318 425 350 459 409" fill="none" stroke-width="16" />
+      <path fill="white" d="M203 186C187 215 187 263 210 289C248 330 351 331 393 294C422 268 425 219 407 186C369 143 242 145 203 186Z" />
+      <path d="M274 260C292 288 330 292 350 265" stroke-width="12" />
+    </g>
+    <g fill="currentColor" stroke="none">
+      <circle cx="272" cy="211" r="15" />
+      <circle cx="355" cy="207" r="15" />
+      <path d="M319 223Q307 221 303 233Q298 253 315 254L369 243Q380 239 370 234Z" />
+    </g>
+    <g transform="translate(111 1) scale(1.52)" stroke-width="12" fill="white">
+      <path d="M80 79V101Q128 127 176 101V79" />
+      <path d="M32 64 128 32 224 64 128 96Z" />
+      <path d="M32 64V144" fill="none" />
+    </g>
+  </g>
+</svg>
