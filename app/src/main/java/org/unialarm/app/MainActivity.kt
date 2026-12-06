@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -43,6 +44,10 @@ class MainActivity : ComponentActivity() {
                         disablePlannedAlarm = { day -> services.nativeAlarms.cancelKey("study/$day") },
                         requestSync = { SyncWork.request(services) },
                     )
+                }
+                LifecycleStartEffect(schedule, wake) {
+                    val refresh = schedule.refreshOnEntry(alarmDay.value ?: wake.day.value)
+                    onStopOrDispose { refresh.cancel() }
                 }
                 UniAlarmApp(schedule, wake, services, alarmDay)
             }

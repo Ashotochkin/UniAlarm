@@ -26,15 +26,12 @@ import org.unialarm.app.R
 import org.unialarm.app.UniAlarmApplication
 import org.unialarm.app.domain.alarm.AlarmBackend
 import org.unialarm.app.domain.alarm.AutomationOptions
-import org.unialarm.app.data.settings.Appearance
-import org.unialarm.app.data.settings.AppearanceMode
-import org.unialarm.app.data.settings.AppearancePalette
 import org.unialarm.app.core.designsystem.ContentCard
 import org.unialarm.app.platform.sync.SyncWork
 import java.time.LocalTime
 
 @Composable
-internal fun SettingsScreen(services: UniAlarmApplication) {
+internal fun SettingsScreen(services: UniAlarmApplication, chooseTheme: () -> Unit) {
     val saved by services.automation.options.collectAsStateWithLifecycle(AutomationOptions())
     val scope = rememberCoroutineScope()
     var enable by remember(saved) { mutableStateOf(saved.enabled) }
@@ -104,43 +101,8 @@ internal fun SettingsScreen(services: UniAlarmApplication) {
                 Text(stringResource(R.string.settings_sync_now))
             }
         }
-        item { AppearanceOptions(services) }
+        item { ContentCard { AppearanceOptions(services, chooseTheme) } }
         item { ContentCard { Diagnostics(services) } }
-    }
-}
-
-@Composable
-private fun AppearanceOptions(services: UniAlarmApplication) {
-    val appearance by services.appearance.appearance.collectAsStateWithLifecycle(Appearance())
-    val scope = rememberCoroutineScope()
-    ContentCard {
-        Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppearanceMode.entries.forEach { mode ->
-                val label = when (mode) {
-                    AppearanceMode.SYSTEM -> R.string.appearance_system
-                    AppearanceMode.LIGHT -> R.string.appearance_light
-                    AppearanceMode.DARK -> R.string.appearance_dark
-                }
-                FilterChip(appearance.mode == mode, { scope.launch { services.appearance.save(appearance.copy(mode = mode)) } },
-                    label = { Text(stringResource(label)) })
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppearancePalette.entries.forEach { palette ->
-                val label = when (palette) {
-                    AppearancePalette.CLASSIC -> R.string.appearance_classic
-                    AppearancePalette.WINTER -> R.string.appearance_winter
-                    AppearancePalette.NEW_YEAR -> R.string.appearance_new_year
-                }
-                FilterChip(appearance.palette == palette, { scope.launch { services.appearance.save(appearance.copy(palette = palette)) } },
-                    label = { Text(stringResource(label)) })
-            }
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 31 && appearance.palette == AppearancePalette.CLASSIC) {
-            FilterChip(appearance.dynamic, { scope.launch { services.appearance.save(appearance.copy(dynamic = !appearance.dynamic)) } },
-                label = { Text(stringResource(R.string.appearance_dynamic)) })
-        }
     }
 }
 

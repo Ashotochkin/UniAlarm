@@ -64,7 +64,7 @@ class WeekBlockTest {
     fun temporaryExceptionReincludesTheSameSubjectForTheSelectedWeek() {
         val wednesday = LocalDate.of(2026, 12, 9)
         val subject = "Учебная дисциплина"
-        val existing = WakeCondition("original", WakeAction.SKIP_LESSON, subject = subject)
+        val existing = WakeCondition("original", WakeAction.SKIP_LESSON, subjects = setOf(subject))
         val saved = AtomicReference<WakeCondition>()
         fun text(id: Int) = compose.activity.getString(id)
         compose.runOnIdle {
@@ -81,7 +81,7 @@ class WeekBlockTest {
         val exception = checkNotNull(saved.get())
         assertNotEquals(existing.id, exception.id)
         assertEquals(WakeAction.INCLUDE_LESSON, exception.action)
-        assertEquals(subject, exception.subject)
+        assertEquals(setOf(subject), exception.subjects)
         assertEquals(wednesday.minusDays(2), exception.from)
         assertEquals(wednesday.plusDays(4), exception.through)
     }

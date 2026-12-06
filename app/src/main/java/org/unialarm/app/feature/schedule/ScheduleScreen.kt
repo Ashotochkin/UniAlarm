@@ -15,8 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,14 +43,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.unialarm.app.R
 import org.unialarm.app.core.designsystem.ContentCard
+import org.unialarm.app.core.designsystem.CalendarDateDialog
 import org.unialarm.app.domain.schedule.GroupKey
 import org.unialarm.app.domain.schedule.Lesson
 import org.unialarm.app.domain.schedule.ScheduleWeek
 import org.unialarm.app.domain.schedule.universityZone
 import org.unialarm.app.domain.schedule.weekStart
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -199,21 +195,7 @@ internal fun ScheduleScreen(model: ScheduleViewModel, editLesson: (Lesson) -> Un
             },
         )
     }
-    if (pickingDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { pickingDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let {
-                        model.date.value = Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()
-                    }
-                    pickingDate = false
-                }) { Text(stringResource(R.string.action_confirm)) }
-            },
-            dismissButton = { TextButton({ pickingDate = false }) { Text(stringResource(R.string.action_cancel)) } },
-        ) { DatePicker(state) }
-    }
+    if (pickingDate) CalendarDateDialog(date, { pickingDate = false }) { model.date.value = it }
 }
 
 private fun kotlinx.coroutines.flow.MutableStateFlow<LocalDate>.updateDate(step: Long) {

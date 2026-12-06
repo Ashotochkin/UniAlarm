@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -130,6 +131,32 @@ internal class ScheduleViewModel(
     }
 
     fun now(): Instant = clock.instant()
+
+    fun refreshOnEntry(alarmDay: LocalDate) = viewModelScope.launch {
+        val main = preferences.primary.first()?.key
+        val today = today()
+        homeDay.value = today
+        val selection = WeekRequest(viewed.value ?: main, date.value.weekStart())
+        val targets = buildSet {
+            if (selection.group != null) add(selection)
+            if (main != null) {
+                add(WeekRequest(main, today.weekStart()))
+                add(WeekRequest(main, today.plusDays(1).weekStart()))
+                add(WeekRequest(main, alarmDay.weekStart()))
+            }
+        }
+        var updatedPrimary = false
+        for (target in targets) {
+            val key = checkNotNull(target.group)
+            if (target == selection) weekStatus.value = LoadingState(loading = true)
+            val result = attempt { repository.refreshWeek(key, target.monday, force = true) }
+            if (target == selection && (viewed.value ?: preferences.primary.first()?.key) == key &&
+                date.value.weekStart() == target.monday
+            ) weekStatus.value = result
+            if (key == main && result.error == null) updatedPrimary = true
+        }
+        if (updatedPrimary && preferences.primary.first()?.key == main) requestSync()
+    }
 
     fun refreshHome(force: Boolean = false) {
         val key = primary.value?.key ?: return

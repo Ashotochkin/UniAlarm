@@ -165,7 +165,8 @@
     <string name="condition_before">За заданное время до пары</string>
     <string name="condition_at">Разбудить в заданное время</string>
     <string name="condition_disable">Отключить будильник</string>
-    <string name="condition_use_base">Использовать базовое правило</string>
+    <string name="condition_use_base">Обычное время будильника</string>
+    <string name="condition_restore_help">На выбранный период вернётся обычное время будильника.</string>
     <string name="condition_exception">Исключение на период</string>
     <string name="condition_before_amount">За %1$d мин до пары</string>
     <string name="condition_at_value">Будильник в %1$s</string>
@@ -177,8 +178,10 @@
     <string name="condition_date_format">Дата (ГГГГ-ММ-ДД)</string>
     <string name="condition_filters">Какие пары подходят</string>
     <string name="condition_weekdays">Будни</string>
-    <string name="condition_subject">Точное название предмета, если нужно</string>
-    <string name="condition_number_input">Номер пары, если нужен</string>
+    <string name="condition_subject_search">Поиск предметов</string>
+    <string name="condition_selected_subjects">Выбранные предметы</string>
+    <string name="condition_subject_empty">Подходящих предметов в сохранённом расписании нет.</string>
+    <string name="condition_pair_label">Номер пары</string>
     <string name="condition_pair_number">Пара № %1$d</string>
     <string name="condition_first">Только первая по времени</string>
     <string name="condition_pause">Приостановить</string>
@@ -202,4 +205,14 @@
     <string name="sync_fallback_armed">Расписание недоступно · будильник установлен на 06:30 МСК</string>
     <string name="sync_fallback_failed">Расписание недоступно · проверьте доступ к точным будильникам</string>
     <string name="sync_fallback_preserved">Расписание недоступно · сохранено прежнее решение</string>
+    <string name="nav_misc">Разное</string>
+    <string name="bell_schedule">Расписание звонков</string>
+    <string name="bell_period">%1$d пара</string>
+    <string name="bell_break">Большой перерыв</string>
+    <string name="appearance_choose">Выбрать тему</string>
+    <string name="appearance_favorites">Избранное</string>
+    <string name="appearance_no_favorites">Отметьте темы звёздочкой, чтобы выбирать их здесь.</string>
+    <string name="appearance_pin">Добавить «%1$s» в избранное</string>
+    <string name="appearance_unpin">Убрать «%1$s» из избранного</string>
+    <string name="palette_classic_hint">Серый с зелёным</string>
 </resources>

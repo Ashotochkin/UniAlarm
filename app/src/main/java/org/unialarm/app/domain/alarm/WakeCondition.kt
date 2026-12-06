@@ -16,7 +16,7 @@ internal data class WakeCondition(
     val from: LocalDate? = null,
     val through: LocalDate? = null,
     val weekdays: Set<DayOfWeek> = emptySet(),
-    val subject: String? = null,
+    val subjects: Set<String> = emptySet(),
     val lessonNumber: Int? = null,
     val onlyFirst: Boolean = false,
     val minutes: Long? = null,
@@ -28,7 +28,7 @@ internal data class WakeCondition(
     fun matches(day: LocalDate, lesson: Lesson?, isFirst: Boolean): Boolean =
         enabled && (from == null || day >= from) && (through == null || day <= through) &&
             (weekdays.isEmpty() || day.dayOfWeek in weekdays) &&
-            (subject == null || (lesson != null && searchKey(lesson.subject) == searchKey(subject))) &&
+            (subjects.isEmpty() || (lesson != null && subjects.any { searchKey(lesson.subject) == searchKey(it) })) &&
             (lessonNumber == null || lesson?.number == lessonNumber) && (!onlyFirst || isFirst)
 
     fun exceptionFor(day: LocalDate) = copy(

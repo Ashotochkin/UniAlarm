@@ -47,11 +47,13 @@ internal fun SectionScreen(title: String, description: String, action: @Composab
                 style = MaterialTheme.typography.displaySmall,
                 modifier = Modifier.semantics { heading() },
             )
-            ContentCard(emphasized = true) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.titleLarge,
-                )
+            val colors = MaterialTheme.colorScheme
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+            ) {
+                Text(description, Modifier.padding(18.dp), style = MaterialTheme.typography.titleLarge)
             }
             action()
         }
@@ -73,7 +75,7 @@ internal fun ContentCard(
         ),
     ) {
         Box {
-            if (emphasized && LocalAppearancePalette.current != AppearancePalette.CLASSIC) {
+            if (emphasized && LocalAppearancePalette.current in listOf(AppearancePalette.WINTER, AppearancePalette.NEW_YEAR)) {
                 SeasonalAccent(Modifier.matchParentSize())
             }
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)

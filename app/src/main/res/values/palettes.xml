@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="palette_graphite">Графит</string>
+    <string name="palette_warm_stone">Тёплый камень</string>
+    <string name="palette_blue_slate">Синеватый сланец</string>
+    <string name="palette_monochrome">Чистый чёрно-белый</string>
+    <string name="palette_neutral_sand">Нейтральный песок</string>
+    <string name="palette_fog_sage">Туман и шалфей</string>
+    <string name="palette_coal_amber">Уголь и янтарь</string>
+    <string name="palette_fintech">Финтех: синий и зелёный</string>
+    <string name="palette_neon_bank">Неоновый банк</string>
+    <string name="palette_crypto">Фиолетовое крипто</string>
+    <string name="palette_orange_delivery">Оранжевая доставка</string>
+    <string name="palette_fresh_green">Свежий зелёный</string>
+    <string name="palette_coffee">Обжарочная кофейня</string>
+    <string name="palette_wellness">Здоровье и велнес</string>
+    <string name="palette_lavender">Лавандовая медитация</string>
+    <string name="palette_fitness">Энергичный фитнес</string>
+    <string name="palette_azure">Лазурная клиника</string>
+    <string name="palette_clinic_social">Социальная розово-фиолетовая</string>
+    <string name="palette_sea_chat">Чат цвета морской волны</string>
+    <string name="palette_coral_dating">Коралловые знакомства</string>
+    <string name="palette_tasks">Минималистичные задачи</string>
+    <string name="palette_yellow_notes">Заметки цвета жёлтой бумаги</string>
+    <string name="palette_indigo_calendar">Индиговый календарь</string>
+    <string name="palette_yellow_study">Жёлтое обучение</string>
+    <string name="palette_rainbow">Радужная для детей</string>
+    <string name="palette_travel">Путешествия: бирюза и песок</string>
+    <string name="palette_night_music">Ночная музыка</string>
+    <string name="palette_retro">Ретро-игры</string>
+    <string name="palette_premium_shop">Премиальный шопинг</string>
+    <string name="palette_dusty_rose">Мода в цвете пыльной розы</string>
+    <string name="palette_electric_blue">Электрически-синий магазин</string>
+</resources>

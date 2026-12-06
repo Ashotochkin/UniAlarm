@@ -2,7 +2,9 @@
 
 UniAlarm is an independent Android app for Don State Technical University timetables and study alarms. It is not affiliated with DSTU or Samsung. [Russian README](README.md)
 
-Search groups, open a day in the collapsible weekly timetable, and view cached timetables offline. Add ordered conditions for subjects, lesson numbers, and weekdays. Apply each condition to a date, week, or the whole calendar. Classic, Winter, and New Year palettes support light and dark modes.
+Search groups, open a day in the collapsible weekly timetable, and view cached timetables offline. The app refreshes the schedule on return to the foreground. Add ordered conditions for searched subjects, lesson numbers, and weekdays. Apply each condition to a date, week, or the whole calendar. Use the calendar to select a wake-up date, or open the bell schedule in the Misc tab.
+
+Preview and favorite any of the 34 palettes in light and dark modes. Gray with green is the Classic palette. [Mobile App Color Palettes](https://paletadecolores.org/en/mobile-app-color-palette.html)
 
 Set multiple Moscow-time checks for the day before class. UniAlarm can schedule its own precise alarm or offer a calculated time for transfer to the system clock once the daily checks finish. Background sync and backup alarms are opt-in.
 

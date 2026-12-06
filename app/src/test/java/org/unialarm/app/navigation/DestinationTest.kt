@@ -10,6 +10,7 @@ class DestinationTest {
         assertEquals(Destination.HOME, Destination.fromRoute("home"))
         assertEquals(Destination.SCHEDULE, Destination.fromRoute("schedule"))
         assertEquals(Destination.ALARMS, Destination.fromRoute("alarms"))
+        assertEquals(Destination.MISC, Destination.fromRoute("misc"))
         assertEquals(Destination.SETTINGS, Destination.fromRoute("settings"))
     }
 
@@ -17,5 +18,6 @@ class DestinationTest {
     fun missingOrUnregisteredRouteDoesNotSelectATab() {
         assertNull(Destination.fromRoute(null))
         assertNull(Destination.fromRoute("schedule/day"))
+        assertNull(Destination.fromRoute("themes"))
     }
 }

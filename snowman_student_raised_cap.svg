@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 627 627">
+<title>Снеговик в академической шапочке</title>
+<defs><g id="flake" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M0-57V57M-49-29 49 29M-49 29 49-29"/>
+<path d="M-15-47 0-35 15-47M-15 47 0 35 15 47M-49-12-30-18-34-37M49 12 30 18 34 37M-49 12-30 18-34 37M49-12 30-18 34-37"/>
+</g></defs>
+<g color="black" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke-width="16">
+<path d="M185 376 152 338 109 316M152 338 142 293M438 376 469 338 516 317M469 338 484 294"/>
+<path fill="white" d="M230 343C181 378 151 421 158 476C165 543 226 595 305 595C383 595 451 540 459 476C467 419 431 372 392 343Z"/>
+<path fill="white" d="M214 297C191 310 195 340 217 351C265 377 357 376 402 350C424 337 421 310 397 297Z"/>
+<path fill="white" d="M342 369 350 438 415 423 395 355Z" stroke-width="14"/>
+<path d="m350 438 2 28m19-33 5 31m17-35 6 29m15-34 8 26" stroke-width="15"/>
+<path fill="white" d="M203 186C187 215 187 263 210 289C248 330 351 331 393 294C422 268 425 219 407 186C369 143 242 145 203 186Z"/>
+<path d="M274 260C292 288 330 292 350 265" stroke-width="12"/>
+</g>
+<g fill="currentColor" stroke="none"><circle cx="272" cy="211" r="15"/><circle cx="355" cy="207" r="15"/><path d="M319 223Q307 221 303 233Q298 253 315 254L369 243Q380 239 370 234Z"/><circle cx="300" cy="407" r="16"/><circle cx="300" cy="459" r="16"/><circle cx="299" cy="511" r="17"/></g>
+<!-- Academic cap: geometry and left tassel derived from the supplied student SVG. -->
+<g transform="translate(111 1) scale(1.52)" stroke-width="12" fill="white">
+<path d="M80 79V101Q128 127 176 101V79"/>
+<path d="M32 64 128 32 224 64 128 96Z"/>
+<path d="M32 64V144" fill="none"/>
+</g>
+<g stroke="none" fill="currentColor"><circle cx="178" cy="66" r="8"/><circle cx="449" cy="66" r="8"/><circle cx="69" cy="204" r="8"/><circle cx="558" cy="204" r="8"/><circle cx="51" cy="374" r="8"/><circle cx="575" cy="374" r="8"/><circle cx="108" cy="520" r="8"/><circle cx="519" cy="520" r="8"/><circle cx="144" cy="555" r="8"/><circle cx="481" cy="555" r="8"/></g>
+<use href="#flake" transform="translate(100 108)"/><use href="#flake" transform="translate(527 108)"/><use href="#flake" transform="translate(61 277) scale(.52)"/><use href="#flake" transform="translate(566 277) scale(.52)"/><use href="#flake" transform="translate(71 450) scale(.61)"/><use href="#flake" transform="translate(556 450) scale(.61)"/>
+</g></svg>

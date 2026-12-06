@@ -13,7 +13,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,61 +26,70 @@ import org.unialarm.app.data.settings.AppearanceMode
 import org.unialarm.app.data.settings.AppearancePalette
 import org.unialarm.app.core.designsystem.LocalAppearancePalette
 
-private val lightColors = lightColorScheme(
-    primary = Color(0xFF245DAA),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE9FF),
-    onPrimaryContainer = Color(0xFF0D315B),
-    background = Color(0xFFF9FAFE),
-    surface = Color(0xFFF9FAFE),
-    surfaceContainerLow = Color(0xFFF0F4FD),
-    secondaryContainer = Color(0xFFDCE8FE),
-    onSecondaryContainer = Color(0xFF193254),
-)
+internal fun paletteColors(palette: AppearancePalette, dark: Boolean): ColorScheme {
+    val swatches = if (dark) palette.dark else palette.light
+    val background = opaque(swatches.background)
+    val surface = opaque(swatches.surface)
+    val brand = opaque(swatches.primary)
+    val accent = opaque(swatches.accent)
+    val ink = opaque(swatches.text)
+    val primary = readableOn(readableOn(brand, background), surface)
+    val muted = readableOn(lerp(ink, surface, 0.22f), surface)
+    val selected = lerp(surface, accent, if (dark) 0.27f else 0.25f)
+    val highlighted = lerp(surface, if (palette == AppearancePalette.CLASSIC) accent else brand, 0.16f)
+    val tertiaryContainer = lerp(surface, ink, 0.09f)
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = primary,
+        onPrimary = strongestInk(primary),
+        primaryContainer = highlighted,
+        onPrimaryContainer = readableOn(ink, highlighted),
+        secondary = readableOn(accent, surface),
+        onSecondary = strongestInk(readableOn(accent, surface)),
+        secondaryContainer = selected,
+        onSecondaryContainer = readableOn(ink, selected),
+        tertiary = readableOn(accent, background),
+        onTertiary = strongestInk(readableOn(accent, background)),
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = readableOn(ink, tertiaryContainer),
+        background = background,
+        onBackground = readableOn(ink, background),
+        surface = background,
+        onSurface = readableOn(readableOn(ink, background), surface),
+        onSurfaceVariant = muted,
+        surfaceVariant = surface,
+        outline = readableOn(lerp(ink, surface, 0.47f), surface, target = 3.05f),
+        outlineVariant = lerp(surface, ink, 0.20f),
+        surfaceTint = brand,
+        surfaceContainerLowest = background,
+        surfaceContainerLow = surface,
+        surfaceContainer = lerp(background, surface, 0.65f),
+        surfaceContainerHigh = lerp(surface, ink, 0.06f),
+        surfaceContainerHighest = lerp(surface, ink, 0.12f),
+    )
+}
 
-private val darkColors = darkColorScheme(
-    primary = Color(0xFFA8C7FA),
-    onPrimary = Color(0xFF122F55),
-    primaryContainer = Color(0xFF223E65),
-    onPrimaryContainer = Color(0xFFE2EDFF),
-    background = Color(0xFF111827),
-    surface = Color(0xFF111827),
-    surfaceContainerLow = Color(0xFF1A2334),
-    secondaryContainer = Color(0xFF303F5A),
-    onSecondaryContainer = Color(0xFFDCE8FE),
-)
+private fun opaque(rgb: Int) = Color(0xFF000000L or rgb.toLong())
 
-private val winterLight = lightColors.copy(
-    primary = Color(0xFF00596B), primaryContainer = Color(0xFFC9EEF4), onPrimaryContainer = Color(0xFF113E49),
-    background = Color(0xFFF4FAFD), surface = Color(0xFFF4FAFD), surfaceContainerLow = Color(0xFFE5F0F7),
-    secondaryContainer = Color(0xFFDDE7FA), onSecondaryContainer = Color(0xFF25375D),
-    tertiary = Color(0xFF51448C), tertiaryContainer = Color(0xFFE8E1FE), onTertiaryContainer = Color(0xFF332363),
-)
-private val winterDark = darkColors.copy(
-    primary = Color(0xFF9DE5EE), onPrimary = Color(0xFF103942),
-    primaryContainer = Color(0xFF164856), onPrimaryContainer = Color(0xFFD0F6FA),
-    background = Color(0xFF0D1923), surface = Color(0xFF0D1923), surfaceContainerLow = Color(0xFF172936),
-    secondaryContainer = Color(0xFF2C415E), onSecondaryContainer = Color(0xFFE2ECFF),
-    tertiary = Color(0xFFCFBDFF), tertiaryContainer = Color(0xFF42376B), onTertiaryContainer = Color(0xFFEFE6FF),
-)
-private val newYearLight = lightColors.copy(
-    primary = Color(0xFF185945), primaryContainer = Color(0xFFCFEAD9), onPrimaryContainer = Color(0xFF183D32),
-    background = Color(0xFFFFF8EE), surface = Color(0xFFFFF8EE), surfaceContainerLow = Color(0xFFF5ECE2),
-    secondaryContainer = Color(0xFFF8DDE0), onSecondaryContainer = Color(0xFF642C3A),
-    tertiary = Color(0xFF765222), tertiaryContainer = Color(0xFFF7E4B6), onTertiaryContainer = Color(0xFF533812),
-)
-private val newYearDark = darkColors.copy(
-    primary = Color(0xFFA1DEC0), onPrimary = Color(0xFF133C31),
-    primaryContainer = Color(0xFF1E4A3C), onPrimaryContainer = Color(0xFFDBF5E6),
-    background = Color(0xFF131D19), surface = Color(0xFF131D19), surfaceContainerLow = Color(0xFF202C26),
-    secondaryContainer = Color(0xFF5C3039), onSecondaryContainer = Color(0xFFFFDFE4),
-    tertiary = Color(0xFFF0CB8B), tertiaryContainer = Color(0xFF533F23), onTertiaryContainer = Color(0xFFFFE9C0),
-)
+private fun ratio(first: Color, second: Color): Float {
+    val a = first.luminance()
+    val b = second.luminance()
+    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+}
 
-internal fun paletteColors(palette: AppearancePalette, dark: Boolean): ColorScheme = when (palette) {
-    AppearancePalette.CLASSIC -> if (dark) darkColors else lightColors
-    AppearancePalette.WINTER -> if (dark) winterDark else winterLight
-    AppearancePalette.NEW_YEAR -> if (dark) newYearDark else newYearLight
+private fun strongestInk(background: Color) =
+    if (ratio(Color.Black, background) >= ratio(Color.White, background)) Color.Black else Color.White
+
+private fun readableOn(color: Color, background: Color, target: Float = 4.55f): Color {
+    if (ratio(color, background) >= target) return color
+    val ink = strongestInk(background)
+    var low = 0f
+    var high = 1f
+    repeat(10) {
+        val fraction = (low + high) / 2f
+        if (ratio(lerp(color, ink, fraction), background) >= target) high = fraction else low = fraction
+    }
+    return lerp(color, ink, high)
 }
 
 @Composable
@@ -98,11 +110,11 @@ internal fun UniAlarmTheme(appearance: Appearance = Appearance(), window: Window
     }
     val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && appearance.dynamic && appearance.palette == AppearancePalette.CLASSIC) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else paletteColors(appearance.palette, dark)
+    } else remember(appearance.palette, dark) { paletteColors(appearance.palette, dark) }
     CompositionLocalProvider(LocalAppearancePalette provides appearance.palette) {
         MaterialTheme(
             colorScheme = colors,
-            shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(28.dp)),
+            shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp)),
             content = content,
         )
     }

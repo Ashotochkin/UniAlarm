@@ -27,6 +27,7 @@ import org.unialarm.app.domain.alarm.WakeResult
 import org.unialarm.app.domain.alarm.WakeRule
 import org.unialarm.app.domain.alarm.studyAlarmChange
 import org.unialarm.app.domain.schedule.GroupKey
+import org.unialarm.app.domain.schedule.searchKey
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -63,6 +64,21 @@ class ScheduleRepositoryTest {
         api.offline = true
         assertTrue(runCatching { repo.refreshWeek(key, day, force = true) }.exceptionOrNull() is IOException)
         assertEquals(original, repo.observeWeek(key, day).first())
+    }
+
+    @Test
+    fun subjectSuggestionsUseCachedWeeksForTheRequestedGroupOnly() = runBlocking {
+        val repo = repository()
+        api.subject = "Математика"
+        repo.refreshWeek(key, day, force = true)
+        api.subject = "  математика  "
+        repo.refreshWeek(key, day.plusWeeks(1), force = true)
+        api.subject = "История"
+        repo.refreshWeek(key, day.plusWeeks(2), force = true)
+        api.subject = "Другая группа"
+        repo.refreshWeek(key.copy(id = 123), day, force = true)
+        assertEquals(setOf("история", "математика"), repo.observeSubjects(key).first()
+            .map(::searchKey).toSet())
     }
 
     @Test
@@ -157,6 +173,7 @@ class ScheduleRepositoryTest {
     private class TestApi : DstuApi {
         var offline = false
         var lessonStarts = listOf("08:30:00")
+        var subject = "Тестовое занятие"
         var publication = "2026-12-07T00:00:00"
         var catalog = listOf(GroupDto(73349, "ВПР11", "2026-2027"), GroupDto(73350, "ВИ11", "2026-2027"))
         override suspend fun years() = Envelope(1, YearsDto(listOf("2026-2027")))
@@ -174,7 +191,7 @@ class ScheduleRepositoryTest {
                     lessonStarts.map { start ->
                         LessonDto(
                             id = if (start == "08:30:00") 1 else 2, groupId = id, day = "${monday}T00:00:00", start = "${monday}T$start",
-                            end = "${monday}T${LocalTime.parse(start).plusMinutes(90)}", subject = "Тестовое занятие", subgroup = 0,
+                            end = "${monday}T${LocalTime.parse(start).plusMinutes(90)}", subject = subject, subgroup = 0,
                         )
                     },
                 ),

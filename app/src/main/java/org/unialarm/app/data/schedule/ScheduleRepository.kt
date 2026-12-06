@@ -60,6 +60,9 @@ internal class ScheduleRepository(
     fun observeWeek(key: GroupKey, day: LocalDate): Flow<ScheduleWeek?> =
         schedules.observe(cacheKey(key, day)).map { it?.domain() }
 
+    fun observeSubjects(key: GroupKey): Flow<List<String>> = schedules.subjects(key.source, key.year, key.id)
+        .map { names -> names.map(String::trim).filter(String::isNotEmpty).distinctBy(::searchKey).sortedBy(::searchKey) }
+
     suspend fun refreshCatalog(year: String, force: Boolean = false) = catalogMutex.withLock {
         val stamp = groups.catalogTimestamp("dstu", year)
         if (!force && isFresh(stamp, Duration.ofDays(1))) return@withLock

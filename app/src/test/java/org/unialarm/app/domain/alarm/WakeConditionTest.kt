@@ -26,7 +26,7 @@ class WakeConditionTest {
     private val weekdayFirst = WakeCondition(
         "weekday", WakeAction.MINUTES_BEFORE, weekdays = DayOfWeek.values().take(5).toSet(), onlyFirst = true, minutes = 120,
     )
-    private val skipRussian = WakeCondition("skip", WakeAction.SKIP_LESSON, subject = "  иностранный ЯЗЫК   как русский ")
+    private val skipRussian = WakeCondition("skip", WakeAction.SKIP_LESSON, subjects = setOf("  иностранный ЯЗЫК   как русский "))
 
     @Test
     fun weekdayFirstPairUses120MinutesAndWeekendUses100() {
@@ -61,6 +61,14 @@ class WakeConditionTest {
     fun skippingEveryPublishedLessonDoesNotCreateAnAlarm() {
         assertEquals(WakeResult.Unavailable(WakeProblem.NO_LESSONS), plan(monday, listOf(lesson(monday, 1, russian)), listOf(skipRussian)))
         assertFalse(skipRussian.matches(monday, lesson(monday, 1, "$russian 2"), true))
+    }
+
+    @Test
+    fun anySelectedSubjectCanMatchAndOtherSubjectsRemainEligible() {
+        val filter = skipRussian.copy(subjects = setOf(russian, "Физика"))
+        val lessons = listOf(lesson(monday, 1, russian), lesson(monday, 1, " физика "), lesson(monday, 2, "Математика"))
+        val next = plan(monday, lessons, listOf(filter)) as WakeResult.Ready
+        assertEquals(listOf("Математика"), next.firstLessons.map { it.subject })
     }
 
     @Test

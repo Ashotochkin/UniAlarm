@@ -19,9 +19,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -29,6 +32,7 @@ import org.unialarm.app.R
 import org.unialarm.app.core.designsystem.ContentCard
 import org.unialarm.app.domain.alarm.WakeAction
 import org.unialarm.app.domain.alarm.WakeCondition
+import org.unialarm.app.domain.schedule.searchKey
 import org.unialarm.app.domain.schedule.weekStart
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -80,7 +84,7 @@ internal fun ConditionCard(
         val details = listOfNotNull(
             scope,
             condition.weekdays.sorted().takeIf { it.isNotEmpty() }?.joinToString(", ") { it.getDisplayName(TextStyle.SHORT, russian) },
-            condition.subject,
+            condition.subjects.takeIf { it.isNotEmpty() }?.joinToString(", "),
             condition.lessonNumber?.let { stringResource(R.string.condition_pair_number, it) },
             if (condition.onlyFirst) stringResource(R.string.condition_first) else null,
         )
@@ -105,6 +109,7 @@ internal fun ConditionEditor(
     save: (WakeCondition) -> Unit,
     remove: () -> Unit,
     asException: Boolean = false,
+    availableSubjects: List<String> = emptyList(),
 ) {
     val initialScope = when {
         draft != null -> ConditionScope.DATE
@@ -116,8 +121,10 @@ internal fun ConditionEditor(
     var date by rememberSaveable { mutableStateOf((existing?.from ?: draft?.date ?: day).toString()) }
     var action by rememberSaveable { mutableStateOf(existing?.action ?: if (draft != null) WakeAction.SKIP_LESSON else WakeAction.MINUTES_BEFORE) }
     var weekdaysMask by rememberSaveable { mutableIntStateOf(existing?.weekdays?.sumOf { 1 shl it.ordinal } ?: 0) }
-    var subject by rememberSaveable { mutableStateOf(existing?.subject ?: draft?.subject.orEmpty()) }
-    var number by rememberSaveable { mutableStateOf(existing?.lessonNumber?.toString().orEmpty()) }
+    var subjects by rememberSaveable { mutableStateOf<List<String>>(existing?.subjects?.toList() ?: listOfNotNull(draft?.subject)) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
+    var number by rememberSaveable { mutableIntStateOf(existing?.lessonNumber ?: 0) }
     var firstOnly by rememberSaveable { mutableStateOf(existing?.onlyFirst ?: false) }
     var minutes by rememberSaveable { mutableStateOf(existing?.minutes?.toString() ?: "120") }
     var time by rememberSaveable { mutableStateOf(existing?.time?.toString() ?: "06:30") }
@@ -128,11 +135,20 @@ internal fun ConditionEditor(
         ConditionScope.WEEK -> selectedDate?.weekStart()
     }
     val through = if (scope == ConditionScope.WEEK) from?.plusDays(6) else from
-    val lessonNumber = number.trim().toIntOrNull()?.takeIf { it in 1..99 }
     val delay = minutes.trim().toLongOrNull()?.takeIf { it in 1..1440 }
     val localTime = runCatching { LocalTime.parse(time.trim()) }.getOrNull()
-    val valid = (scope == ConditionScope.CALENDAR || from != null) && (number.isBlank() || lessonNumber != null) &&
+    val valid = (scope == ConditionScope.CALENDAR || from != null) && (search.isBlank() || subjects.isNotEmpty()) &&
         (action != WakeAction.MINUTES_BEFORE || delay != null) && (action != WakeAction.AT_TIME || localTime != null)
+    val subjectKeys = subjects.map(::searchKey).toSet()
+    val matchingSubjects = remember(availableSubjects, subjects, search) {
+        val query = searchKey(search)
+        (availableSubjects + subjects).distinctBy(::searchKey).filter { query in searchKey(it) }
+            .sortedWith(compareBy<String> { !searchKey(it).startsWith(query) }.thenBy(::searchKey)).take(12)
+    }
+    fun toggleSubject(name: String) {
+        val normalized = searchKey(name)
+        subjects = if (normalized in subjectKeys) subjects.filterNot { searchKey(it) == normalized } else subjects + name
+    }
 
     AlertDialog(
         onDismissRequest = dismiss,
@@ -144,12 +160,42 @@ internal fun ConditionEditor(
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WakeAction.entries.forEach { option ->
+                    WakeAction.entries.filterNot { it == WakeAction.USE_BASE }.forEach { option ->
                         FilterChip(action == option, { action = option }, label = { Text(stringResource(option.label())) })
                     }
                 }
+                if (action == WakeAction.USE_BASE) Text(stringResource(R.string.condition_restore_help))
                 if (action == WakeAction.MINUTES_BEFORE) ConditionField(minutes, { minutes = it }, R.string.wake_minutes_before, true)
                 if (action == WakeAction.AT_TIME) ConditionField(time, { time = it }, R.string.wake_manual_time)
+                if (subjects.isNotEmpty()) {
+                    Text(stringResource(R.string.condition_selected_subjects), style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        subjects.forEach { name ->
+                            FilterChip(true, { toggleSubject(name) }, label = { Text(name) },
+                                modifier = Modifier.testTag("selected-subject-$name"))
+                        }
+                    }
+                }
+                OutlinedTextField(search, { search = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.condition_subject_search)) },
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { searchFocused = it.isFocused },
+                )
+                if (searchFocused || search.isNotBlank()) {
+                    if (matchingSubjects.isEmpty()) Text(stringResource(R.string.condition_subject_empty), style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        matchingSubjects.forEach { name ->
+                            FilterChip(searchKey(name) in subjectKeys, { toggleSubject(name) }, label = { Text(name) },
+                                modifier = Modifier.testTag("subject-result-$name"))
+                        }
+                    }
+                }
+                Text(stringResource(R.string.condition_pair_label), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ((1..7).toList() + listOfNotNull(number.takeIf { it > 7 })).forEach { slot ->
+                        FilterChip(number == slot, { number = if (number == slot) 0 else slot },
+                            label = { Text(slot.toString()) }, modifier = Modifier.testTag("pair-slot-$slot"))
+                    }
+                }
                 Text(stringResource(R.string.condition_period), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ConditionScope.entries.forEach { option ->
@@ -176,8 +222,6 @@ internal fun ConditionEditor(
                             label = { Text(weekday.getDisplayName(TextStyle.SHORT, russian)) })
                     }
                 }
-                ConditionField(subject, { subject = it }, R.string.condition_subject)
-                ConditionField(number, { number = it }, R.string.condition_number_input, true)
                 FilterChip(firstOnly, { firstOnly = !firstOnly }, label = { Text(stringResource(R.string.condition_first)) })
                 if (existing != null && !asException) TextButton(remove) {
                     Text(stringResource(R.string.condition_delete), color = MaterialTheme.colorScheme.error)
@@ -189,7 +233,7 @@ internal fun ConditionEditor(
                 save(WakeCondition(
                     existing?.id?.takeUnless { asException } ?: UUID.randomUUID().toString(), action, from, through,
                     DayOfWeek.values().filter { weekdaysMask and (1 shl it.ordinal) != 0 }.toSet(),
-                    subject.trim().ifBlank { null }, lessonNumber, firstOnly,
+                    subjects.toSet(), number.takeIf { it > 0 }, firstOnly,
                     delay.takeIf { action == WakeAction.MINUTES_BEFORE }, localTime.takeIf { action == WakeAction.AT_TIME },
                     existing?.enabled ?: true,
                 ))

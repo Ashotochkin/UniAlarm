@@ -40,6 +40,9 @@ internal class WakeViewModel(
     val day = MutableStateFlow(LocalDate.now(clock.withZone(universityZone)).plusDays(1))
     val rule = preferences.rule.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val conditions = preferences.conditions.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val subjects = groups.primary.map { it?.key }.flatMapLatest { key ->
+        key?.let(repository::observeSubjects) ?: flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val selection = combine(day, groups.primary, ::Pair)
     val exception = day.flatMapLatest { chosen -> preferences.override(chosen).map { chosen to it } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, day.value to null)

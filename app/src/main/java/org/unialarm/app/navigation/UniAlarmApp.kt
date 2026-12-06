@@ -17,11 +17,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -32,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import org.unialarm.app.R
 import org.unialarm.app.UniAlarmApplication
 import org.unialarm.app.domain.alarm.AutomationOptions
@@ -44,10 +47,14 @@ import org.unialarm.app.feature.alarms.ExternalClockPanel
 import org.unialarm.app.feature.alarms.WakeViewModel
 import org.unialarm.app.feature.alarms.WakeScreen
 import org.unialarm.app.feature.home.HomeScreen
+import org.unialarm.app.feature.misc.MiscScreen
 import org.unialarm.app.feature.schedule.ScheduleScreen
 import org.unialarm.app.feature.schedule.ScheduleViewModel
 import org.unialarm.app.feature.settings.SettingsScreen
+import org.unialarm.app.feature.settings.ThemePickerScreen
 import java.time.LocalDate
+
+private const val themesRoute = "themes"
 
 @Composable
 internal fun UniAlarmApp(
@@ -59,6 +66,7 @@ internal fun UniAlarmApp(
     val navController = rememberNavController()
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentDestination = Destination.fromRoute(currentEntry?.destination?.route)
+    val scope = rememberCoroutineScope()
     val options by services.automation.options.collectAsStateWithLifecycle(AutomationOptions())
     val primary by services.groups.primary.collectAsStateWithLifecycle(null)
     val requestedDay by alarmDay.collectAsStateWithLifecycle()
@@ -76,7 +84,7 @@ internal fun UniAlarmApp(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+            if (currentEntry?.destination?.route != themesRoute) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Destination.entries.forEach { destination ->
                     NavigationBarItem(
                         selected = currentDestination == destination,
@@ -94,7 +102,8 @@ internal fun UniAlarmApp(
                         icon = {
                             Icon(painterResource(destination.icon), contentDescription = null)
                         },
-                        label = { Text(stringResource(destination.title)) },
+                        label = { Text(stringResource(destination.title), style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                 }
             }
@@ -152,7 +161,21 @@ internal fun UniAlarmApp(
                     }
                 }
             }
-            composable(Destination.SETTINGS.route) { SettingsScreen(services) }
+            composable(Destination.SETTINGS.route) {
+                SettingsScreen(services) { navController.navigate(themesRoute) { launchSingleTop = true } }
+            }
+            composable(themesRoute) {
+                val appearance by services.appearance.appearance.collectAsStateWithLifecycle(initialValue = null)
+                appearance?.let { saved ->
+                    ThemePickerScreen(saved, close = { navController.popBackStack() }) {
+                        scope.launch {
+                            services.appearance.save(it)
+                            if (navController.currentDestination?.route == themesRoute) navController.popBackStack()
+                        }
+                    }
+                }
+            }
+            composable(Destination.MISC.route) { MiscScreen() }
         }
     }
 }

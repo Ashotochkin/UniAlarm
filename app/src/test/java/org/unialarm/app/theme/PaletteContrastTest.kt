@@ -3,12 +3,15 @@ package org.unialarm.app.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.unialarm.app.data.settings.AppearancePalette
 
 class PaletteContrastTest {
     @Test
     fun textAndActionColorsReachContrastTargetInEveryPalette() {
+        assertEquals(34, AppearancePalette.entries.size)
+        assertEquals(0x10B981, AppearancePalette.CLASSIC.light.accent)
         for (palette in AppearancePalette.entries) for (dark in listOf(false, true)) {
             val colors = paletteColors(palette, dark)
             val pairs = listOf(

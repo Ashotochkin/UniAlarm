@@ -103,20 +103,21 @@ private data class StoredCondition(
     val from: String?,
     val through: String?,
     val weekdays: Set<Int>,
-    val subject: String?,
+    val subject: String? = null,
     val lessonNumber: Int?,
     val onlyFirst: Boolean,
     val minutes: Long?,
     val time: String?,
     val enabled: Boolean,
+    val subjects: Set<String> = emptySet(),
 ) {
     constructor(item: WakeCondition) : this(
-        item.id, item.action, item.from?.toString(), item.through?.toString(), item.weekdays.map(DayOfWeek::getValue).toSet(), item.subject,
-        item.lessonNumber, item.onlyFirst, item.minutes, item.time?.toString(), item.enabled,
+        item.id, item.action, item.from?.toString(), item.through?.toString(), item.weekdays.map(DayOfWeek::getValue).toSet(), null,
+        item.lessonNumber, item.onlyFirst, item.minutes, item.time?.toString(), item.enabled, item.subjects,
     )
 
     fun domain() = WakeCondition(
-        id, action, from?.let(LocalDate::parse), through?.let(LocalDate::parse), weekdays.map(DayOfWeek::of).toSet(), subject,
+        id, action, from?.let(LocalDate::parse), through?.let(LocalDate::parse), weekdays.map(DayOfWeek::of).toSet(), subjects + listOfNotNull(subject),
         lessonNumber, onlyFirst, minutes, time?.let(LocalTime::parse), enabled,
     )
 }

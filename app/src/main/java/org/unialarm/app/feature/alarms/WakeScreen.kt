@@ -24,11 +24,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.unialarm.app.R
 import org.unialarm.app.core.designsystem.ContentCard
+import org.unialarm.app.core.designsystem.CalendarDateDialog
 import org.unialarm.app.domain.alarm.WakeCondition
 import org.unialarm.app.domain.alarm.WakeOverride
 import org.unialarm.app.domain.alarm.WakeProblem
@@ -55,9 +57,11 @@ internal fun WakeScreen(
     val exception by model.exception.collectAsStateWithLifecycle()
     val datedPreview by model.preview.collectAsStateWithLifecycle()
     val conditions by model.conditions.collectAsStateWithLifecycle()
+    val subjects by model.subjects.collectAsStateWithLifecycle()
     val preview = datedPreview.second.takeIf { datedPreview.first == day }
     var editing by rememberSaveable { mutableStateOf(false) }
     var managingDay by rememberSaveable { mutableStateOf(false) }
+    var pickingDate by rememberSaveable { mutableStateOf(false) }
     var addingCondition by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var exceptionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -69,7 +73,7 @@ internal fun WakeScreen(
             ContentCard(emphasized = true) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { model.day.value = day.minusDays(1) }) { Text(stringResource(R.string.schedule_previous)) }
-                    TextButton(onClick = { managingDay = true }) { Text(day.toString()) }
+                    TextButton(onClick = { pickingDate = true }, modifier = Modifier.testTag("alarm-date")) { Text(day.toString()) }
                     TextButton(onClick = { model.day.value = day.plusDays(1) }) { Text(stringResource(R.string.schedule_next)) }
                 }
                 WakePreview(preview)
@@ -100,6 +104,7 @@ internal fun WakeScreen(
         model.save(it)
         editing = false
     }
+    if (pickingDate) CalendarDateDialog(day, { pickingDate = false }) { model.day.value = it }
     if (managingDay) {
         val saved = exception.takeIf { it.first == day }?.second
         OverrideEditor(day, saved, { managingDay = false }) {
@@ -125,7 +130,7 @@ internal fun WakeScreen(
         }, remove = {
             model.editConditions { current -> current.filterNot { it.id == existing?.id } }
             close()
-        }, asException = exceptionPreset != null)
+        }, asException = exceptionPreset != null, availableSubjects = subjects)
     }
 }
 

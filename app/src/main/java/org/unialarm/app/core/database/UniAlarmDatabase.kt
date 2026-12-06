@@ -133,6 +133,14 @@ internal data class CachedWeek(
 
 @Dao
 internal interface ScheduleDao {
+    @Query("""
+        SELECT DISTINCT lesson.subject FROM schedule_lessons AS lesson
+        JOIN schedule_weeks AS week ON lesson.cacheKey = week.cacheKey
+        WHERE week.source = :source AND week.academicYear = :year AND week.groupId = :groupId
+          AND NOT lesson.graphEntry AND NOT lesson.cycleEntry
+    """)
+    fun subjects(source: String, year: String, groupId: Long): Flow<List<String>>
+
     @Transaction
     @Query("SELECT * FROM schedule_weeks WHERE cacheKey = :key")
     fun observe(key: String): Flow<CachedWeek?>
