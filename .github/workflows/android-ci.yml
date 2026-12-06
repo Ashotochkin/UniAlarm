@@ -28,7 +28,9 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Install Android SDK
-        run: sdkmanager --install 'platforms;android-37.1' 'build-tools;36.0.0' platform-tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.1' 'build-tools;36.0.0' platform-tools
+          test -f "$ANDROID_HOME/platforms/android-37.1/android.jar"
       - name: Verify the build toolchain and build
         run: |
           ./gradlew --version
