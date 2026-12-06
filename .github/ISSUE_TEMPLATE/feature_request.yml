@@ -1,0 +1,9 @@
+name: Предложение
+description: Сценарий, который поможет улучшить UniAlarm
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Какую задачу нужно решить
+    validations:
+      required: true

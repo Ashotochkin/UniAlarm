@@ -1,0 +1,21 @@
+name: Ошибка
+description: Воспроизводимая ошибка UniAlarm
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги, ожидаемое и фактическое поведение
+      description: Для будильника укажите выбранный механизм и состояние разрешений.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Версия UniAlarm, Android и модель устройства
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Дополнительные материалы
+      description: Перед отправкой удалите персональные данные и идентификаторы устройств.
